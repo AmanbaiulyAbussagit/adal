@@ -1,0 +1,19 @@
+[Unit]
+Description=zecd watch-only wallet server for Adal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=adal
+WorkingDirectory=/home/adal/adal
+ExecStart=/home/adal/adal/bin/zecd --conf zecd.toml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/adal/adal
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

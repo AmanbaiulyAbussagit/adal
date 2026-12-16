@@ -118,22 +118,24 @@ outflow).
 ### Option B: Zcash mainnet
 
 ```bash
-scripts/get-zecd.sh                       # downloads zecd 0.11.0-rc1 into ./bin and checks SHA-256
-cp deploy/zecd.example.toml zecd.toml     # mainnet, light client (zec.rocks), fleet enabled
-openssl rand -hex 24 > rpc.password
-bin/zecd init --conf zecd.toml --ufvk <any UFVK> --wallet anchor   # zecd needs one wallet to start
-bin/zecd --conf zecd.toml &
-ADAL_ZECD_PASSWORD=$(cat rpc.password) .venv/bin/python -m adal serve --port 8000
+scripts/mainnet-setup.sh        # downloads zecd 0.11.0-rc1 (SHA-256 checked), writes zecd.toml,
+                                # rpc.password and a watch-only "anchor" wallet
+bin/zecd --conf zecd.toml &     # light client against zec.rocks, fleet mode on
+ADAL_ZECD_PASSWORD_FILE=rpc.password .venv/bin/python -m adal serve --port 8000
 ```
 
-Then open `/new` and register a campaign with its UFVK and birthday height, or use
-`python -m adal campaign-add --title ... --ufvk ... --birthday ...`.
+Then open `/new` and register a campaign with its UFVK and birthday height (the form suggests the
+current tip), or use `python -m adal campaign-add --title ... --ufvk ... --birthday ...`. Adal adds a
+watch-only zecd wallet for the campaign at runtime; no restart is needed.
+
+The same steps as `make setup`, `make test`, `make demo`, `make mainnet`, `make serve`. A server setup
+with systemd and Caddy (HTTPS) is in [deploy/README.md](deploy/README.md).
 
 **Configuration** (environment variables): `ADAL_ZECD_URL` (default `http://127.0.0.1:8232`),
-`ADAL_ZECD_USER`, `ADAL_ZECD_PASSWORD`, `ADAL_DB` (SQLite path, default `adal.db`),
-`ADAL_RATES=off` to hide tenge amounts, `ADAL_BIRTHDAY_WINDOW` (oldest accepted birthday, in blocks
-below the tip). Serve it over HTTPS (for example behind Caddy): browsers only allow WebCrypto
-in a secure context.
+`ADAL_ZECD_USER`, `ADAL_ZECD_PASSWORD` or `ADAL_ZECD_PASSWORD_FILE`, `ADAL_DB` (SQLite path, default
+`adal.db`), `ADAL_RATES=off` to hide tenge amounts, `ADAL_BIRTHDAY_WINDOW` (oldest accepted birthday,
+in blocks below the tip), `ADAL_REPO_URL` (link in the footer). Serve it over HTTPS: browsers only
+allow WebCrypto in a secure context.
 
 **Organizer actions** need the campaign's spending wallet. Scan the organizer QR codes with that wallet,
 or pay them from a zecd spending wallet: `python -m adal pay --wallet organizer "zcash:..."`.

@@ -22,13 +22,19 @@ from .zecd import BackendError, Zecd
 
 
 def _zecd(args) -> Zecd:
-    return Zecd(args.zecd_url, args.zecd_user, args.zecd_password)
+    password = args.zecd_password
+    if not password and args.zecd_password_file:
+        with open(args.zecd_password_file, encoding="utf-8") as f:
+            password = f.read().strip()
+    return Zecd(args.zecd_url, args.zecd_user, password)
 
 
 def _add_zecd_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--zecd-url", default=os.environ.get("ADAL_ZECD_URL", "http://127.0.0.1:8232"))
     ap.add_argument("--zecd-user", default=os.environ.get("ADAL_ZECD_USER", "zec"))
     ap.add_argument("--zecd-password", default=os.environ.get("ADAL_ZECD_PASSWORD"))
+    ap.add_argument("--zecd-password-file", default=os.environ.get("ADAL_ZECD_PASSWORD_FILE"),
+                    help="file holding the zecd RPC password (for example rpc.password)")
 
 
 def cmd_serve(args) -> None:

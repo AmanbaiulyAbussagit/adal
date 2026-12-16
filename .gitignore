@@ -11,3 +11,6 @@ dist/
 bin/
 zecd-data/
 deploy/secrets/
+rpc.password
+/zecd.toml
+*.log

@@ -1,0 +1,28 @@
+# Deploying Adal on a small server
+
+Tested layout: Ubuntu 24.04, 1 vCPU, 1 GB RAM. zecd runs as a light client (zec.rocks), so no
+full node and no large disk are needed. The server holds **viewing keys only**.
+
+```bash
+# as root
+apt-get install -y python3-venv git curl
+apt-get install -y caddy                     # https://caddyserver.com/docs/install
+useradd --system --create-home --shell /bin/bash adal
+
+# as the adal user
+sudo -iu adal
+git clone <repository> adal && cd adal
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+scripts/mainnet-setup.sh                     # bin/zecd, zecd.toml, rpc.password, anchor wallet
+exit
+
+# as root
+cp /home/adal/adal/deploy/zecd.service /home/adal/adal/deploy/adal.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now zecd adal
+cp /home/adal/adal/deploy/Caddyfile /etc/caddy/Caddyfile   # put your domain in it
+systemctl reload caddy
+```
+
+Check: `curl -s 127.0.0.1:9233/readyz` (zecd) and `curl -s 127.0.0.1:8000/healthz` (Adal).
+Back up `zecd-data/fleet/zec/wallets.d/` and `adal.db`: they hold the campaigns' viewing keys
+and page texts. Everything else is rebuilt from the chain.

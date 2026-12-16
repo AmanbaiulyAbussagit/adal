@@ -1,0 +1,5 @@
+# HTTPS is required: browsers allow WebCrypto (donor keys) only in a secure context.
+adal.example.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8000
+}
