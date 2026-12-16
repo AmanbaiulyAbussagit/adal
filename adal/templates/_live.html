@@ -19,14 +19,14 @@
   <div class="kpis">
     <div><b>{{ st.donations_count }}</b><span>{{ t.donations_n }}</span></div>
     <div><b>{{ st.donor_keys }}</b><span>{{ t.donors_keys }}</span></div>
-    <div><b>{{ st.spent_zat|zec }}</b><span>ZEC · {{ t.spent }}</span></div>
+    <div><b>{{ st.spent_zat|zec }}</b><span>{{ t.spent_kpi }}</span></div>
     <div><b>{% if st.explained_share is not none %}{{ (st.explained_share * 100)|round|int }}%{% else %}—{% endif %}</b><span>{{ t.explained }}</span></div>
   </div>
   <div class="balance-line small">
     {% if st.balance_checked and not st.hidden_outflow_zat %}<span class="ok-text">✓ {{ t.balance_ok }}</span> · {{ st.balance_zat|zec }} ZEC
-    {% elif st.balance_checked %}<span class="bad-text">✗ {{ t.balance }} {{ st.balance_zat|zec }} ZEC</span>
+    {% elif st.balance_checked %}<span class="bad-text">✗ {{ t.f('balance_bad', a=(st.balance_zat|zec), e=(st.expected_balance_zat|zec)) }}</span>
     {% else %}<span class="muted">{{ t.balance_wait }}</span>{% endif %}
-    <span class="muted"> · {{ t.fees }} {{ st.fees_zat|zec }} ZEC · block {{ st.tip_height or '—' }}</span>
+    <span class="muted"> · {{ t.fees }} {{ st.fees_zat|zec }} ZEC · {{ t.block }} {{ st.tip_height or '—' }}</span>
   </div>
 </section>
 
@@ -38,7 +38,7 @@
   {% else %}<div class="alert info">{{ t['w_' ~ w] }}</div>{% endif %}
 {% endfor %}
 
-<nav class="tabs" role="tablist">
+<nav class="tabs" role="tablist" data-default-tab="{{ 'votes' if st.proposals else ('spends' if st.spends else 'donations') }}">
   <button type="button" data-tab="votes">{{ t.tab_votes }} <span>{{ st.proposals|length }}</span></button>
   <button type="button" data-tab="spends">{{ t.tab_spends }} <span>{{ st.spends|length }}</span></button>
   <button type="button" data-tab="donations">{{ t.tab_donations }} <span>{{ st.donations|length }}</span></button>
@@ -58,7 +58,7 @@
     {% for o in pr.options %}
     <div class="option{{ ' leader' if pr.leader == o.n }}">
       <div class="option-row"><span>{{ o.n }}. {{ o.text }}{% if pr.leader == o.n %} · <b>{{ t.leader }}</b>{% endif %}</span>
-        <span class="muted">{{ o.weight_zat|zec }} ZEC · {{ o.voters }}</span></div>
+        <span class="muted">{{ o.weight_zat|zec }} ZEC · {{ o.voters }} {{ t.votes_short }}</span></div>
       <progress class="bar thin" max="100" value="{{ percent(o.weight_zat, pr.weight_zat) }}"></progress>
     </div>
     {% endfor %}

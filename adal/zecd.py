@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import time
 from decimal import Decimal
 from typing import Any
 
@@ -82,8 +83,16 @@ class Zecd:
         }
 
     def chain_tip(self) -> int | None:
-        """Chain tip as seen by the default wallet's upstream."""
-        info = self.call("getblockchaininfo")
+        """Chain tip as seen by the default wallet, else by any loaded wallet."""
+        try:
+            info = self.call("getblockchaininfo")
+        except BackendError as exc:
+            if exc.code != -18:  # -18: no default wallet (fleet-only daemon)
+                raise
+            wallets = self.list_wallets()
+            if not wallets:
+                return None
+            info = self.call("getblockchaininfo", wallet=wallets[0])
         return info.get("headers") or info.get("blocks")
 
     def wallet_info(self, wallet: str) -> dict:
@@ -106,6 +115,32 @@ class Zecd:
 
     def list_wallets(self) -> list[str]:
         return self.call("listwallets")
+
+    def onboard(self, name: str, ufvk: str, birthday: int, timeout: float = 45.0) -> str:
+        """Add a campaign's watch-only wallet and return its first address.
+
+        A fleet wallet is served at once but imported on the shard's next pass;
+        before that, getnewaddress fails with -4. Wait for `imported`.
+        """
+        try:
+            self.create_wallet(name, ufvk, birthday)
+        except BackendError as exc:
+            if "already" not in str(exc).lower():
+                raise
+        deadline = time.monotonic() + timeout
+        while True:
+            st = self.call("waitforsync", [1000], wallet=name)
+            if st.get("import_error"):
+                raise BackendError(f"zecd could not import the viewing key: {st['import_error']}")
+            if st.get("imported", True):
+                try:
+                    return self.new_address(name)
+                except BackendError as exc:
+                    if exc.code != -4 or time.monotonic() > deadline:
+                        raise
+            if time.monotonic() > deadline:
+                raise BackendError("zecd did not import the viewing key in time; try again in a minute")
+            time.sleep(0.5)
 
     # -- organizer CLI (needs a spending wallet, never on the public server) --
 

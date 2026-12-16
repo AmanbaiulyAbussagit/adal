@@ -93,6 +93,16 @@ class FakeChain:
                 raise BackendError("Invalid viewing key for this network", -8)
             self.wallets[name] = _Wallet(name, ufvk, birthday)
 
+    def onboard(self, name: str, ufvk: str, birthday: int) -> str:
+        from .zecd import BackendError
+
+        try:
+            self.create_wallet(name, ufvk, birthday)
+        except BackendError as exc:
+            if "already" not in str(exc).lower():
+                raise
+        return self.new_address(name)
+
     def list_wallets(self) -> list[str]:
         return list(self.wallets)
 

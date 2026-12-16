@@ -475,12 +475,7 @@ def create_app(
         cid = p.campaign_id(ufvk)
         wallet = f"c-{cid}"
         try:
-            try:
-                backend.create_wallet(wallet, ufvk, birthday_value)
-            except BackendError as exc:
-                if "already" not in str(exc).lower():
-                    raise
-            address = backend.new_address(wallet)
+            address = backend.onboard(wallet, ufvk, birthday_value)
         except BackendError as exc:
             msg = t.err_ufvk if exc.code == -8 else t.f("err_backend", e=exc)
             return render(request, "new.html", status=400, form=form, errors=[msg], lo=lo, hi=hi)

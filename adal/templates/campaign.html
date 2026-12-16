@@ -1,21 +1,27 @@
 {% extends "base.html" %}
 {% block title %}{{ c.title }}{% endblock %}
+{% block head %}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ c.title }}">
+{% if st %}<meta property="og:description" content="{{ t.f('og_desc', r=(st.raised_zat|zec), g=(t.f('og_goal', g=(c.goal_zat|zec)) if c.goal_zat else ''), n=st.donations_count) }}">{% endif %}
+<meta property="og:site_name" content="Adal">
+{% endblock %}
 {% block content %}
 <section class="campaign-head">
   <h1>{{ c.title }}</h1>
-  <p class="muted">{% if c.organizer %}{{ c.organizer }} · {% endif %}{% if c.deadline %}{{ t.until }} {{ c.deadline }} · {% endif %}<a href="/c/{{ c.slug }}/organizer">{{ t.organizer_tools }}</a></p>
+  <p class="muted">{% if c.organizer %}{{ c.organizer }} · {% endif %}{% if c.deadline %}{{ t.until }} {{ c.deadline }} · {% endif %}<a href="/c/{{ c.slug }}/organizer">{{ t.organizer_tools }}</a> · <a href="https://t.me/share/url?url={{ request.url|string|urlencode }}&text={{ c.title|urlencode }}" rel="noopener">{{ t.share }}</a></p>
 </section>
 
 <div class="layout">
   <div class="main-col">
-    <div id="live" data-src="/c/{{ c.slug }}/live" data-every="{{ 4000 if demo else 10000 }}">
-      {% include "_live.html" %}
-    </div>
     {% if c.description %}
     <section class="card description">
       {% for para in c.description.split('\n') if para.strip() %}<p>{{ para }}</p>{% endfor %}
     </section>
     {% endif %}
+    <div id="live" data-src="/c/{{ c.slug }}/live" data-every="{{ 4000 if demo else 10000 }}">
+      {% include "_live.html" %}
+    </div>
   </div>
 
   <aside class="side-col">

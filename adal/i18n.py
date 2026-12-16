@@ -166,6 +166,13 @@ RU = {
     "how_title": "Как это работает",
     "lang": "Язык",
     "ago_now": "только что",
+    "block": "блок",
+    "spent_kpi": "ZEC потрачено",
+    "votes_short": "гол.",
+    "balance_bad": "Баланс не сходится: на счёте {a} ZEC, а по истории должно быть {e} ZEC",
+    "og_desc": "Собрано {r} ZEC{g} · {n} пожертвований · каждую цифру можно проверить в блокчейне Zcash",
+    "og_goal": " из {g}",
+    "share": "Поделиться в Telegram",
 }
 
 EN = {
@@ -329,6 +336,13 @@ EN = {
     "how_title": "How it works",
     "lang": "Language",
     "ago_now": "just now",
+    "block": "block",
+    "spent_kpi": "ZEC spent",
+    "votes_short": "votes",
+    "balance_bad": "Balance mismatch: the wallet holds {a} ZEC, the history says {e} ZEC",
+    "og_desc": "Raised {r} ZEC{g} · {n} donations · every number can be checked on the Zcash chain",
+    "og_goal": " of {g}",
+    "share": "Share on Telegram",
 }
 
 KK = {
@@ -437,6 +451,13 @@ KK = {
     "back": "← Жинаққа оралу",
     "how_title": "Қалай жұмыс істейді",
     "lang": "Тіл",
+    "block": "блок",
+    "spent_kpi": "ZEC жұмсалды",
+    "votes_short": "дауыс",
+    "balance_bad": "Баланс сәйкес емес: әмиянда {a} ZEC, ал тарих бойынша {e} ZEC болуы керек",
+    "og_desc": "Жиналды {r} ZEC{g} · {n} жарна · әр санды Zcash блокчейнінде тексеруге болады",
+    "og_goal": " / {g}",
+    "share": "Telegram-да бөлісу",
 }
 
 TEXTS = {"ru": RU, "en": EN, "kk": KK}

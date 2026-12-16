@@ -203,10 +203,15 @@
   }
 
   // -- tabs and live refresh ------------------------------------------------------------
-  let currentTab = sessionStorage.getItem("adal.tab") || "votes";
+  const tabKey = "adal.tab." + location.pathname;
+  let currentTab = sessionStorage.getItem(tabKey);
   function applyTabs() {
     const buttons = $$("[data-tab]");
     if (!buttons.length) return;
+    if (!currentTab) {
+      const nav = $("[data-default-tab]");
+      currentTab = nav ? nav.dataset.defaultTab : "votes";
+    }
     if (!buttons.some((b) => b.dataset.tab === currentTab)) currentTab = buttons[0].dataset.tab;
     buttons.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === currentTab)));
     $$("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== currentTab));
@@ -215,7 +220,7 @@
     const b = e.target.closest("[data-tab]");
     if (!b) return;
     currentTab = b.dataset.tab;
-    sessionStorage.setItem("adal.tab", currentTab);
+    sessionStorage.setItem(tabKey, currentTab);
     applyTabs();
   });
 

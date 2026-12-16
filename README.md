@@ -1,0 +1,183 @@
+# Adal — honest fundraising on Zcash
+
+**Who gave stays private. How much was raised, where it went and what donors decided: anyone can check.**
+
+*Adal* (адал) is Kazakh for "honest". Adal turns one Zcash wallet into a public fundraiser. The organizer
+publishes the wallet's viewing key; donors pay from any Zcash wallet with a QR code; every donation, spend
+and donor vote is recomputed from the chain by anyone, with no trusted server.
+
+> Сборы, где донор остаётся анонимным, а каждый тенге — на виду. Организатор публикует ключ просмотра,
+> доноры платят любым кошельком Zcash, траты и голосование доноров проверяет кто угодно.
+
+**Category:** IV. Governance & Coordination (Collective Resource Allocation)
+
+| Honest campaign | Campaign with red flags |
+| --- | --- |
+| ![Campaign page](docs/img/campaign.png) | ![Red flags](docs/img/red-flags.png) |
+
+## 1. Team
+
+- Name: _to be filled in_ — Role: _to be filled in_
+
+**Work before the event and AI use.** The rules allow starting early. The first version of Adal was built
+on 16–18 December 2026, before the event opened, and is extended during Build Weekend; the commit history
+shows the timeline. Most of the code was written with an AI coding assistant (Claude Code) directed and
+reviewed by the team. Reused: [zecd](https://zecd.org) (wallet server, MIT/Apache-2.0, not vendored),
+FastAPI, Jinja2, `cryptography`, `qrcode` (see `requirements.txt`). The protocol builds on the
+[Applied Zcash](https://appliedzcash.com) patterns "watch-only keys", "payment links", "wallet-native orders"
+and "verified address".
+
+## 2. Project Description
+
+**Problem.** In Kazakhstan most fundraising happens through bank cards posted on social networks. The
+Financial Monitoring Agency found about 140 cards that collected 6 billion ₸ in donations, a third of them
+with signs of fraud ([24.kz, 2024](https://24.kz/ru/news/social/643172-2-mlrd-perechislili-kazakhstantsy-na-psevdopomoshch)).
+From 1 January 2027 charities must disclose income and spending ([24.kz, 2026](https://24.kz/ru/news/social/805140-blagotvoritelnye-fondy-obyazhut-otchityvatsya-o-raskhodakh)).
+Today a donor has two bad options: trust a screenshot, or give up privacy (a card transfer shows names
+on both sides). Neither side can prove anything.
+
+**Who it is for.** Volunteers, foundations, student and community groups who collect money; donors who
+want privacy and proof; journalists and regulators who want to check.
+
+**How it works.**
+1. The organizer creates a fresh wallet and registers its Unified Full Viewing Key (UFVK) on Adal. Adal
+   never sees the spending key.
+2. A donor scans a ZIP 321 QR code with any Zcash wallet. The memo carries a donor key made in the
+   browser: a pseudonym for voting, not an identity.
+3. The campaign page updates within a block (≈25 s): raised, every donation (amount and time, no
+   identity), every spend with its explanation, organizer updates, and the balance check.
+4. The organizer explains each payment in its memo (description and receipt hash). A spend without an
+   explanation turns red. Money that leaves without any readable record shows up as a **hidden outflow**,
+   because the balance no longer matches the history.
+5. The organizer opens a vote ("what should we buy first?"). Donors vote from their wallet with a signed
+   memo; a vote weighs what that donor key gave. The tally is public and cannot be forged by anyone,
+   including the server.
+6. Anyone can recompute the page from the UFVK with their own node: `adal verify --compare`.
+
+## 3. Zcash Integration
+
+**How Adal uses Zcash**
+
+| Zcash feature | Use in Adal |
+| --- | --- |
+| Shielded payments (Orchard) | Donors stay anonymous, even to the organizer. |
+| Unified Full Viewing Key | Published as the campaign's audit key: income, spends (via the outgoing viewing key) and balance, without spending power. |
+| Nullifiers / watch-only spend detection | Spends are detected even when built without the outgoing viewing key: the balance check reports them as hidden outflow. |
+| ZIP 321 payment requests | Every action (donate, vote, claim, update, proposal, spend) is a QR code any wallet can pay. |
+| ZIP 302 memos | An append-only message log. Organizer messages count only in transactions that spend the campaign's notes, so only the key holder can write them. |
+| Diversified unified addresses | The watch-only node derives the campaign address from the viewing key. |
+| [zecd](https://zecd.org) 0.11.0-rc1 | Watch-only wallets in fleet mode (one per campaign, added at runtime), light client against zec.rocks, ready for NU8. |
+
+The full message format is in [docs/protocol.md](docs/protocol.md), with test vectors.
+
+**What stays private and who can see what**
+
+| Data | Who can see it |
+| --- | --- |
+| Donor's identity and address | Nobody (when paying from a shielded wallet) |
+| Amount and time of each donation | Everyone: the UFVK is public |
+| Memos: donor messages, donor keys, votes | Everyone with the UFVK |
+| Spends: amount, recipient address, explanation | Everyone with the UFVK |
+| Link between a donation and a vote | Everyone, through the donor key, which is a pseudonym (a new one per campaign) |
+| Spending key | Only the organizer, in their own wallet |
+| Visitors' IP addresses | The server operator (as for any website); the exchange rate is fetched server-side |
+
+**What Zcash enforces and what you trust.** Zcash enforces sender privacy, that only the organizer can
+spend or publish organizer messages, and that history is final. Adal (and anyone re-running it) checks
+the arithmetic, the signatures and the balance. Nobody can enforce that the money bought what the memo
+says, or that the organizer follows the vote; the page makes both visible. Details:
+[docs/threat-model.md](docs/threat-model.md).
+
+## 4. Installation
+
+- **Prerequisites:** Python 3.10+ and git. For real Zcash: Linux x86-64 or arm64 and the zecd binary
+  (downloaded by a script, checksum-verified).
+- **Dependencies:** `requirements.txt` (FastAPI, Uvicorn, Jinja2, httpx, cryptography, qrcode, pytest);
+  exact versions in `requirements.lock`.
+- **Installation steps:**
+
+```bash
+git clone <this repository> adal && cd adal
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+## 5. Running the Project
+
+### Option A: offline demo (no ZEC, no node)
+
+```bash
+.venv/bin/python -m adal demo            # http://127.0.0.1:8000
+```
+
+A simulated chain mines a block every 4 seconds. Next to every QR code a yellow **Pay (demo)** button
+stands in for a wallet. Two campaigns are preloaded: an honest one (verified organizer, explained spends,
+a finished vote and an open vote) and one with red flags (unverified, an unexplained spend, a hidden
+outflow).
+
+### Option B: Zcash mainnet
+
+```bash
+scripts/get-zecd.sh                       # downloads zecd 0.11.0-rc1 into ./bin and checks SHA-256
+cp deploy/zecd.example.toml zecd.toml     # mainnet, light client (zec.rocks), fleet enabled
+openssl rand -hex 24 > rpc.password
+bin/zecd init --conf zecd.toml --ufvk <any UFVK> --wallet anchor   # zecd needs one wallet to start
+bin/zecd --conf zecd.toml &
+ADAL_ZECD_PASSWORD=$(cat rpc.password) .venv/bin/python -m adal serve --port 8000
+```
+
+Then open `/new` and register a campaign with its UFVK and birthday height, or use
+`python -m adal campaign-add --title ... --ufvk ... --birthday ...`.
+
+**Configuration** (environment variables): `ADAL_ZECD_URL` (default `http://127.0.0.1:8232`),
+`ADAL_ZECD_USER`, `ADAL_ZECD_PASSWORD`, `ADAL_DB` (SQLite path, default `adal.db`),
+`ADAL_RATES=off` to hide tenge amounts, `ADAL_BIRTHDAY_WINDOW` (oldest accepted birthday, in blocks
+below the tip). Serve it over HTTPS (for example behind Caddy): browsers only allow WebCrypto
+in a secure context.
+
+**Organizer actions** need the campaign's spending wallet. Scan the organizer QR codes with that wallet,
+or pay them from a zecd spending wallet: `python -m adal pay --wallet organizer "zcash:..."`.
+
+## 6. Testing
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+**Expected result:** all tests pass (98 at the time of writing). They cover the memo grammar and ZIP 321
+encoding (including the ZIP's own test vector), vote signatures (tampering, other campaign, other key),
+accounting (self-sends, fees, explained, unexplained and late-explained spends, hidden outflow,
+spoofed organizer messages), voting (weights, vote changes, replays, late votes, snapshot at close,
+duplicate proposals), and the web app (pages, escaping of hostile memos, payment requests, organizer
+tools, campaign onboarding, rate limits, node outage).
+
+**Manual test (demo):**
+1. `python -m adal demo`, open the honest campaign.
+2. Enter 0.05 ZEC and a message, press **Create payment QR**, then **Pay (demo)**. Expected: within a few
+   seconds the donation appears, marked "your gift", and the raised total grows by 0.05.
+3. Open vote #2, choose an option, press **Sign and create QR**, then **Pay (demo)**. Expected: one voter,
+   weight 0.0501 ZEC (the donation plus the vote payment).
+4. Open the red-flag campaign. Expected: "Hidden outflow: 0.4001 ZEC" and "Spending without an
+   explanation: 0.5 ZEC".
+
+**Independent check on mainnet:** create a watch-only wallet from the campaign's UFVK in your own zecd,
+then `python -m adal verify --wallet <name> --ufvk <UFVK> --compare https://<host>/api/c/<slug>`.
+Expected: `MATCH`.
+
+## 7. Project Limitations
+
+- **Incomplete features:** Telegram notifications; showing a campaign inside a mobile wallet; secret
+  ballots (votes are public by design; a private ballot would need the Zcash Shielded Voting Protocol).
+- **Known issues:**
+  - Votes are advisory and an organizer can buy influence by donating to themselves from another wallet
+    (visible, not preventable).
+  - Amounts and times of donations are public; unusual amounts can be correlated with exchange withdrawals.
+  - The donor key lives in browser storage; lose it and you cannot vote (the page offers a backup file).
+  - zecd fleet mode is marked experimental by its authors.
+  - The testnet split after NU8 (December 2026) makes testnet faucets unreliable; the live demo runs on
+    mainnet with small amounts.
+
+## 8. Demo
+
+- Link to your video presentation: _to be added_
+- Link to your application: _to be added_ (offline: `python -m adal demo`)

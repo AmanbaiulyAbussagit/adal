@@ -128,3 +128,13 @@ def test_decode_memo():
     assert p.decode_memo("f6" + "00" * 511, None) is None  # "no memo"
     assert p.decode_memo("ff" + "00" * 511, None) is None  # arbitrary data
     assert p.decode_memo(None, None) is None
+
+
+def test_documented_vectors():
+    """The vectors in docs/protocol.md."""
+    cid = p.campaign_id("uview1example")
+    assert cid == "900bdb46d1afc22f"
+    assert p.b64url_encode(PK) == "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+    assert p.sign_vote(SK, cid, 1, 2, 1) == (
+        "ADAL1 V 1 2 1 A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg "
+        "wH8l_x6AiEMwCilYG81DE8bnl3FoTEohx6T2wTw35Q5_71WAM3dhX3QSC8mJbjWdTtP0WYPOoXidIAdjYXKzBw")

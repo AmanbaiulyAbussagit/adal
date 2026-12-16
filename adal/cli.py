@@ -134,7 +134,15 @@ def cmd_verify(args) -> int:
     else:
         print(report(st))
     if args.compare:
-        claimed = httpx.get(args.compare, timeout=20).json()["state"]
+        try:
+            r = httpx.get(args.compare, timeout=20)
+            claimed = r.json().get("state") if r.status_code == 200 else None
+        except (httpx.HTTPError, ValueError) as exc:
+            print(f"\ncannot read {args.compare}: {exc}", file=sys.stderr)
+            return 4
+        if claimed is None:
+            print(f"\n{args.compare} returned no campaign state (HTTP {r.status_code})", file=sys.stderr)
+            return 4
         ours, theirs = _summary(st.to_dict()), _summary(claimed or {})
         if ours == theirs:
             print("\nMATCH: the page shows exactly what this node computes.")
@@ -171,13 +179,7 @@ def cmd_campaign_add(args) -> int:
     backend = _zecd(args)
     cid = p.campaign_id(args.ufvk)
     wallet = args.wallet or f"c-{cid}"
-    if not args.wallet:
-        try:
-            backend.create_wallet(wallet, args.ufvk, args.birthday)
-        except BackendError as exc:
-            if "already" not in str(exc).lower():
-                raise
-    address = backend.new_address(wallet)
+    address = backend.new_address(wallet) if args.wallet else backend.onboard(wallet, args.ufvk, args.birthday)
     slug = store.free_slug(args.slug or slugify(args.title))
     store.add(Campaign(slug=slug, title=args.title, ufvk=args.ufvk, birthday=args.birthday, wallet=wallet,
                        address=address, organizer=args.organizer or "", description=args.description or "",

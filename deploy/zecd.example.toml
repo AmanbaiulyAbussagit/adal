@@ -1,0 +1,30 @@
+# zecd for an Adal server: mainnet, light client, watch-only campaign wallets (fleet).
+# The server never holds spending keys.
+network = "main"
+datadir = "./zecd-data"
+# A watch-only wallet created by scripts/mainnet-setup.sh so the daemon has a default wallet.
+default_wallet = "anchor"
+
+[backend]
+# Light client: compact blocks from the zec.rocks lightwalletd cluster (TLS). For a full node
+# use server = "zebra://127.0.0.1:8234" with zebra 8.0.0+ (NU8).
+server = "zecrocks"
+
+[rpc]
+bind = "127.0.0.1"
+port = 8232
+user = "zec"
+password_file = "./rpc.password"
+
+[sync]
+# Poll for new blocks often: Zcash blocks arrive every ~25 s since NU7.
+interval_secs = 5
+
+[health]
+bind = "127.0.0.1"
+port = 9233
+readiness = "scanned"
+
+[fleet]
+# One watch-only wallet per campaign, added at runtime with `createwallet` (experimental in zecd).
+enabled = true
