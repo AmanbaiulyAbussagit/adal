@@ -1,0 +1,12 @@
+<img class="qr" alt="QR" width="240" height="240">
+<p class="small">{{ t.scan_qr }}</p>
+<p><a class="btn btn-ghost pay-link" href="#">{{ t.open_wallet }}</a></p>
+<dl class="copy-list">
+  <dt>{{ t.address }}</dt><dd><code class="pay-address"></code> <button class="link" type="button" data-copy=".pay-address">{{ t.copy }}</button></dd>
+  <dt>{{ t.amount }}</dt><dd><code class="pay-amount"></code> ZEC</dd>
+  <dt>{{ t.memo }}</dt><dd><code class="pay-memo"></code> <button class="link" type="button" data-copy=".pay-memo">{{ t.copy }}</button></dd>
+</dl>
+{% if demo %}
+<p><button class="btn btn-demo" type="button" data-action="demo-pay">{{ t.demo_pay }}</button></p>
+<p class="small muted demo-status" data-paid="{{ t.demo_paid }}">{{ t.demo_pay_d }}</p>
+{% endif %}

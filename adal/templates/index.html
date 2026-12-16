@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ t.hero_title }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>{{ t.hero_title }}</h1>
+  <p class="lead">{{ t.hero_sub }}</p>
+  <div class="steps">
+    <div class="step"><b>1</b><h3>{{ t.step1_t }}</h3><p>{{ t.step1_d }}</p></div>
+    <div class="step"><b>2</b><h3>{{ t.step2_t }}</h3><p>{{ t.step2_d }}</p></div>
+    <div class="step"><b>3</b><h3>{{ t.step3_t }}</h3><p>{{ t.step3_d }}</p></div>
+  </div>
+  <p class="why">{{ t.why_kz }}</p>
+</section>
+
+<section id="campaigns">
+  <h2>{{ t.campaigns_title }}</h2>
+  {% if not cards %}<p class="muted">{{ t.no_campaigns }}</p>{% endif %}
+  <div class="cards">
+  {% for c, st, err in cards %}
+    <a class="card campaign-card" href="/c/{{ c.slug }}">
+      <h3>{{ c.title }}</h3>
+      {% if c.organizer %}<p class="muted">{{ c.organizer }}</p>{% endif %}
+      {% if st %}
+        <progress class="bar" max="100" value="{{ percent(st.raised_zat, c.goal_zat) }}"></progress>
+        <p><b>{{ st.raised_zat|zec }} ZEC</b>{% if c.goal_zat %} / {{ c.goal_zat|zec }} ZEC{% endif %}
+           <span class="muted">{{ kzt(st.raised_zat) }}</span></p>
+        <p class="badges">
+          {% if st.is_verified(c.slug) %}<span class="badge ok">✓ {{ t.verified }}</span>{% else %}<span class="badge">{{ t.unverified }}</span>{% endif %}
+          {% if st.unexplained_zat or st.hidden_outflow_zat %}<span class="badge bad">! {{ t.spend_unexplained }}</span>{% endif %}
+        </p>
+      {% else %}
+        <p class="muted">{{ t['w_' ~ err] if err else '' }}</p>
+      {% endif %}
+    </a>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}

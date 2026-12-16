@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ t.org_title }} · {{ c.title }}{% endblock %}
+{% block content %}
+<p><a href="/c/{{ c.slug }}">{{ t.back }}</a></p>
+<h1>{{ t.org_title }}</h1>
+<p class="lead">{{ c.title }}</p>
+<p>{{ t.org_intro }}</p>
+{% if err %}<div class="alert warn">{{ t['w_' ~ err] }}</div>{% endif %}
+
+{% if result %}
+<section class="card result" id="result">
+  {% if result.error %}
+    <div class="alert bad">{{ result.error }}</div>
+  {% else %}
+    <div class="result-grid">
+      <img class="qr" src="/qr.svg?d={{ result.uri|urlencode }}" alt="QR" width="240" height="240">
+      <div>
+        <p>{{ t.scan_qr }}</p>
+        <p><a class="btn btn-ghost" href="{{ result.uri }}">{{ t.open_wallet }}</a></p>
+        <dl class="copy-list">
+          <dt>{{ t.address }}</dt><dd><code class="r-addr">{{ result.address }}</code> <button class="link" type="button" data-copy=".r-addr">{{ t.copy }}</button></dd>
+          <dt>{{ t.amount }}</dt><dd><code>{{ result.amount }}</code> ZEC</dd>
+          <dt>{{ t.memo }}</dt><dd><code class="r-memo">{{ result.memo }}</code> <button class="link" type="button" data-copy=".r-memo">{{ t.copy }}</button></dd>
+        </dl>
+        {% if result.self_send %}<p class="small muted">{{ t.self_send_note }}</p>{% endif %}
+        <p class="small">{{ t.org_cli }}</p>
+        <pre><code>adal pay --wallet organizer "{{ result.uri }}"</code></pre>
+        {% if demo %}
+        <p><button class="btn btn-demo" type="button" data-action="demo-org-pay" data-slug="{{ c.slug }}" data-uri="{{ result.uri }}">{{ t.demo_pay }}</button></p>
+        <p class="small muted demo-status" data-paid="{{ t.demo_paid }}">{{ t.demo_pay_d }}</p>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="org-grid">
+  <section class="card">
+    <h2>1. {{ t.org_claim_t }}</h2>
+    <p class="small">{{ t.org_claim_d }}</p>
+    {% if st and st.is_verified(c.slug) %}<p class="ok-text">✓ {{ t.verified }}</p>{% endif %}
+    <form method="post" action="/c/{{ c.slug }}/organizer#result">
+      <input type="hidden" name="action" value="claim">
+      <button class="btn" type="submit">{{ t.f_build }}</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>{{ t.org_news_t }}</h2>
+    <form method="post" action="/c/{{ c.slug }}/organizer#result" class="stack">
+      <input type="hidden" name="action" value="news">
+      <label>{{ t.f_text }}<textarea name="text" maxlength="400" rows="3" required></textarea></label>
+      <button class="btn" type="submit">{{ t.f_build }}</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>{{ t.org_prop_t }}</h2>
+    <form method="post" action="/c/{{ c.slug }}/organizer#result" class="stack">
+      <input type="hidden" name="action" value="proposal">
+      <label>{{ t.f_question }}<input name="question" maxlength="200" required></label>
+      <label>{{ t.f_options }}<textarea name="options" rows="4" required></textarea></label>
+      <label>{{ t.f_close_hours }}<input name="hours" type="number" min="1" max="1440" value="24"></label>
+      <button class="btn" type="submit">{{ t.f_build }}</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>{{ t.org_spend_t }}</h2>
+    <form method="post" action="/c/{{ c.slug }}/organizer#result" class="stack">
+      <input type="hidden" name="action" value="spend">
+      <label>{{ t.f_recipient }}<input name="recipient" required autocomplete="off" spellcheck="false"></label>
+      <label>{{ t.amount }}, ZEC<input name="amount" inputmode="decimal" required></label>
+      <label>{{ t.f_text }}<input name="text" maxlength="300" required></label>
+      <label>{{ t.f_proposal }}<input name="pid" type="number" min="1"></label>
+      <label>{{ t.f_receipt }}<input type="file" data-hash-into="receipt"></label>
+      <input type="hidden" name="receipt">
+      <button class="btn" type="submit">{{ t.f_build }}</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>{{ t.org_explain_t }}</h2>
+    <p class="small">{{ t.org_explain_d }}</p>
+    <form method="post" action="/c/{{ c.slug }}/organizer#result" class="stack">
+      <input type="hidden" name="action" value="explain">
+      <label>{{ t.f_txid }}<input name="txid" required pattern="[0-9a-fA-F]{64}" autocomplete="off" spellcheck="false"></label>
+      <label>{{ t.f_text }}<input name="text" maxlength="300" required></label>
+      <label>{{ t.f_proposal }}<input name="pid" type="number" min="1"></label>
+      <label>{{ t.f_receipt }}<input type="file" data-hash-into="receipt"></label>
+      <input type="hidden" name="receipt">
+      <button class="btn" type="submit">{{ t.f_build }}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

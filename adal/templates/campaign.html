@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ c.title }}{% endblock %}
+{% block content %}
+<section class="campaign-head">
+  <h1>{{ c.title }}</h1>
+  <p class="muted">{% if c.organizer %}{{ c.organizer }} · {% endif %}{% if c.deadline %}{{ t.until }} {{ c.deadline }} · {% endif %}<a href="/c/{{ c.slug }}/organizer">{{ t.organizer_tools }}</a></p>
+</section>
+
+<div class="layout">
+  <div class="main-col">
+    <div id="live" data-src="/c/{{ c.slug }}/live" data-every="{{ 4000 if demo else 10000 }}">
+      {% include "_live.html" %}
+    </div>
+    {% if c.description %}
+    <section class="card description">
+      {% for para in c.description.split('\n') if para.strip() %}<p>{{ para }}</p>{% endfor %}
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="side-col">
+    <section class="card donate" id="donate" data-slug="{{ c.slug }}" data-cid="{{ c.cid }}" data-demo="{{ 1 if demo else 0 }}">
+      <h2>{{ t.donate }}</h2>
+      <form id="donate-form" class="stack">
+        <label>{{ t.donate_amount }}
+          <input name="amount" inputmode="decimal" value="0.01" required pattern="[0-9]+([.][0-9]{1,8})?">
+        </label>
+        <label>{{ t.donate_msg }}
+          <input name="message" maxlength="200" placeholder="{{ t.donate_msg_ph }}">
+        </label>
+        <p class="small warn-text">{{ t.memo_public }}</p>
+        <button class="btn" type="submit">{{ t.donate_btn }}</button>
+      </form>
+      <div class="pay-box" id="donate-pay" hidden>
+        {% include "_paybox.html" %}
+      </div>
+      <p class="small muted">{{ t.key_note }}</p>
+      <p class="small key-tools">
+        <button class="link" type="button" data-action="key-backup">{{ t.key_backup }}</button> ·
+        <label class="link">{{ t.key_restore }}<input type="file" accept="application/json" data-action="key-restore" hidden></label>
+        <span class="key-status" data-restored="{{ t.key_restored }}"></span>
+      </p>
+    </section>
+  </aside>
+</div>
+
+<dialog id="vote-dialog" class="card">
+  <form method="dialog" class="dialog-close"><button class="link" aria-label="close">✕</button></form>
+  <h2>{{ t.vote_title }}</h2>
+  <p class="vote-question"></p>
+  <form id="vote-form" class="stack">
+    <div class="vote-options"></div>
+    <p class="small muted">{{ t.vote_need_key }} {{ t.vote_weight_d }}</p>
+    <p class="small warn-text vote-nokey" hidden>{{ t.vote_no_key }}</p>
+    <button class="btn" type="submit">{{ t.vote_create }}</button>
+  </form>
+  <div class="pay-box" id="vote-pay" hidden>
+    {% include "_paybox.html" %}
+  </div>
+</dialog>
+{% endblock %}

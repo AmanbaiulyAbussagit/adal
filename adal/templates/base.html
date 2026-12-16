@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Adal{% endblock %} · Adal</title>
+<meta name="description" content="{{ t.hero_sub }}">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/adal.js" defer></script>
+</head>
+<body data-lang="{{ lang }}" data-copied="{{ t.copied }}">
+{% if demo %}<div class="demo-banner">{{ t.demo_badge }}</div>{% endif %}
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="28" height="28"><span>Adal</span></a>
+    <nav class="nav">
+      <a href="/#campaigns">{{ t.nav_campaigns }}</a>
+      <a href="/how">{{ t.nav_how }}</a>
+      <a class="btn btn-small" href="/new">{{ t.nav_new }}</a>
+    </nav>
+    <div class="langs" aria-label="{{ t.lang }}">
+      {% for code, name in langs %}<a href="?lang={{ code }}" class="{{ 'on' if code == lang }}">{{ name }}</a>{% endfor %}
+    </div>
+  </div>
+</header>
+<main class="wrap">
+{% block content %}{% endblock %}
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <p>{{ t.footer }}</p>
+    <p class="muted"><a href="{{ repo_url }}">{{ t.footer_src }}</a> · <a href="/how">{{ t.nav_how }}</a> · Zcash · ZIP 321 · ZIP 302 · UFVK</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ t.new_title }}{% endblock %}
+{% block content %}
+<h1>{{ t.new_title }}</h1>
+<div class="alert warn">{{ t.new_warn }}</div>
+{% for e in errors %}<div class="alert bad">{{ e }}</div>{% endfor %}
+<form method="post" action="/new" class="card stack form-wide">
+  <label>{{ t.f_title }}<input name="title" maxlength="120" required value="{{ form.title or '' }}"></label>
+  <label>{{ t.f_organizer }}<input name="organizer_name" maxlength="120" value="{{ form.organizer_name or '' }}"></label>
+  <label>{{ t.f_description }}<textarea name="description" rows="5" maxlength="4000">{{ form.description or '' }}</textarea></label>
+  <div class="row2">
+    <label>{{ t.f_goal }}<input name="goal" inputmode="decimal" value="{{ form.goal or '' }}" placeholder="0.5"></label>
+    <label>{{ t.f_deadline }}<input name="deadline" type="date" value="{{ form.deadline or '' }}"></label>
+  </div>
+  <label>{{ t.f_ufvk }}<textarea name="ufvk" rows="3" required spellcheck="false" autocomplete="off">{{ form.ufvk or '' }}</textarea>
+    <span class="small muted">{{ t.f_ufvk_help }}</span></label>
+  <label>{{ t.f_birthday }}<input name="birthday" type="number" min="{{ lo }}" max="{{ hi }}" required value="{{ form.birthday or '' }}">
+    <span class="small muted">{{ t.f_birthday_help }}</span></label>
+  <button class="btn" type="submit">{{ t.f_submit }}</button>
+</form>
+{% endblock %}

@@ -1,0 +1,525 @@
+"""Adal web application (FastAPI)."""
+
+from __future__ import annotations
+
+import io
+import threading
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import qrcode
+import qrcode.image.svg
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+
+from . import protocol as p
+from .i18n import LANG_NAMES, LANGS, Texts
+from .rates import Rates
+from .store import Campaign, Store, slugify
+from .tally import State, tally
+from .zecd import BackendError
+
+HERE = Path(__file__).parent
+BLOCK_SECONDS = 25  # Zcash block target since NU7
+VOTE_ZAT = 10_000  # 0.0001 ZEC per vote
+ORGANIZER_ZAT = 1_000  # 0.00001 ZEC for organizer self-sends
+KZ_TZ = timezone(timedelta(hours=5))
+REPO_URL = "https://github.com/adal-zcash/adal"
+
+
+@dataclass
+class _Cached:
+    at: float
+    state: State
+
+
+class StateCache:
+    """Short-lived cache so many viewers polling a page cost one zecd read."""
+
+    def __init__(self, ttl: float):
+        self.ttl = ttl
+        self._data: dict[str, _Cached] = {}
+        self._locks: dict[str, threading.Lock] = {}
+        self._guard = threading.Lock()
+
+    def lock(self, key: str) -> threading.Lock:
+        with self._guard:
+            return self._locks.setdefault(key, threading.Lock())
+
+    def fresh(self, key: str) -> State | None:
+        c = self._data.get(key)
+        return c.state if c and time.monotonic() - c.at < self.ttl else None
+
+    def last(self, key: str) -> State | None:
+        c = self._data.get(key)
+        return c.state if c else None
+
+    def put(self, key: str, state: State) -> None:
+        self._data[key] = _Cached(time.monotonic(), state)
+
+    def drop(self, key: str) -> None:
+        self._data.pop(key, None)
+
+
+class RateLimit:
+    def __init__(self, per_minute: int):
+        self.per_minute = per_minute
+        self._hits: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            hits = [t for t in self._hits.get(key, []) if now - t < 60]
+            if len(hits) >= self.per_minute:
+                self._hits[key] = hits
+                return False
+            hits.append(now)
+            self._hits[key] = hits
+            return True
+
+
+# ---------------------------------------------------------------------------
+# Formatting helpers for templates
+# ---------------------------------------------------------------------------
+
+
+def fmt_zec(zat: int | None) -> str:
+    if zat is None:
+        return "—"
+    sign = "−" if zat < 0 else ""
+    return sign + p.format_zec(abs(zat))
+
+
+def fmt_kzt(zat: int | None, rate: Decimal | None) -> str:
+    if zat is None or rate is None:
+        return ""
+    tenge = int(Decimal(zat) / p.ZAT_PER_ZEC * rate)
+    return "≈ " + f"{tenge:,}".replace(",", " ") + " ₸"
+
+
+def fmt_time(ts: int | None) -> str:
+    if not ts:
+        return ""
+    return datetime.fromtimestamp(ts, KZ_TZ).strftime("%d.%m.%Y %H:%M")
+
+
+def fmt_short(text: str | None, head: int = 10, tail: int = 6) -> str:
+    if not text:
+        return ""
+    return text if len(text) <= head + tail + 1 else f"{text[:head]}…{text[-tail:]}"
+
+
+def fmt_blocks(t: Texts, blocks: int) -> str:
+    minutes = max(1, round(blocks * BLOCK_SECONDS / 60))
+    if minutes < 120:
+        return t.f("blocks_minutes", m=minutes)
+    return t.f("blocks_hours", h=round(minutes / 60))
+
+
+def percent(part: int, whole: int) -> int:
+    if whole <= 0:
+        return 0
+    return max(0, min(100, round(100 * part / whole)))
+
+
+def qr_svg(data: str) -> bytes:
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=2)
+    qr.add_data(data)
+    qr.make(fit=True)
+    img = qr.make_image(image_factory=qrcode.image.svg.SvgPathFillImage)
+    buf = io.BytesIO()
+    img.save(buf)
+    return buf.getvalue()
+
+
+class PaymentRequestIn(BaseModel):
+    type: str  # "donation" | "vote"
+    amount: str | None = None
+    message: str | None = ""
+    pk: str
+    pid: int | None = None
+    choice: int | None = None
+    seq: int | None = None
+    sig: str | None = None
+
+
+class DemoPayIn(BaseModel):
+    uri: str
+    organizer: bool = False
+
+
+# ---------------------------------------------------------------------------
+# The application
+# ---------------------------------------------------------------------------
+
+
+def create_app(
+    backend: Any,
+    store: Store,
+    *,
+    demo: bool = False,
+    rates: Rates | None = None,
+    cache_ttl: float = 4.0,
+    min_birthday: int = 1,
+    birthday_window: int | None = 200_000,
+    repo_url: str = REPO_URL,
+) -> FastAPI:
+    app = FastAPI(title="Adal", docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    templates = Jinja2Templates(directory=HERE / "templates")
+    cache = StateCache(cache_ttl)
+    create_limit = RateLimit(per_minute=5)
+    request_limit = RateLimit(per_minute=60)
+    rates = rates or Rates(enabled=False)
+
+    env = templates.env
+    env.filters["zec"] = fmt_zec
+    env.filters["short"] = fmt_short
+    env.filters["dt"] = fmt_time
+    env.globals["percent"] = percent
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        return response
+
+    # -- helpers ---------------------------------------------------------------
+
+    def lang_of(request: Request) -> str:
+        q = request.query_params.get("lang")
+        if q in LANGS:
+            return q
+        c = request.cookies.get("lang")
+        return c if c in LANGS else "ru"
+
+    def render(request: Request, name: str, status: int = 200, **ctx: Any) -> HTMLResponse:
+        lang = lang_of(request)
+        t = Texts(lang)
+        rate = rates.kzt_per_zec()
+        ctx.update(
+            request=request,
+            t=t,
+            lang=lang,
+            langs=[(code, LANG_NAMES[code]) for code in LANGS],
+            demo=demo,
+            repo_url=repo_url,
+            kzt=lambda zat: fmt_kzt(zat, rate),
+            blocks=lambda n: fmt_blocks(t, n),
+            vote_zat=VOTE_ZAT,
+        )
+        response = templates.TemplateResponse(request, name, ctx, status_code=status)
+        if request.query_params.get("lang") in LANGS:
+            response.set_cookie("lang", lang, max_age=365 * 86400, samesite="lax")
+        return response
+
+    def campaign_or_404(slug: str) -> Campaign:
+        c = store.get(slug)
+        if c is None:
+            raise HTTPException(404, "campaign not found")
+        return c
+
+    def load_state(c: Campaign) -> tuple[State | None, str | None]:
+        st = cache.fresh(c.slug)
+        if st is not None:
+            return st, None
+        with cache.lock(c.slug):
+            st = cache.fresh(c.slug)
+            if st is not None:
+                return st, None
+            try:
+                sync = backend.sync(c.wallet)
+                history = backend.history(c.wallet)
+                balance = backend.balance_zat(c.wallet)
+            except BackendError:
+                last = cache.last(c.slug)
+                return last, ("node_down" if last else "node_down_empty")
+            st = tally(
+                history,
+                cid=c.cid,
+                tip_height=sync.get("height"),
+                own_addresses=[c.address],
+                balance_zat=balance,
+                enhanced_through=sync.get("enhanced_through"),
+                synced=bool(sync.get("synced", True)),
+            )
+            cache.put(c.slug, st)
+            return st, None
+
+    def client_ip(request: Request) -> str:
+        return request.client.host if request.client else "?"
+
+    # -- pages -------------------------------------------------------------------
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request):
+        cards = [(c, *load_state(c)) for c in store.all()]
+        return render(request, "index.html", cards=cards)
+
+    @app.get("/how", response_class=HTMLResponse)
+    def how(request: Request):
+        return render(request, "how.html")
+
+    @app.get("/c/{slug}", response_class=HTMLResponse)
+    def campaign_page(request: Request, slug: str):
+        c = campaign_or_404(slug)
+        st, err = load_state(c)
+        return render(request, "campaign.html", c=c, st=st, err=err)
+
+    @app.get("/c/{slug}/live", response_class=HTMLResponse)
+    def campaign_live(request: Request, slug: str):
+        c = campaign_or_404(slug)
+        st, err = load_state(c)
+        return render(request, "_live.html", c=c, st=st, err=err)
+
+    @app.get("/api/c/{slug}")
+    def campaign_api(slug: str):
+        c = campaign_or_404(slug)
+        st, err = load_state(c)
+        return {
+            "campaign": {
+                "slug": c.slug,
+                "title": c.title,
+                "organizer": c.organizer,
+                "goal_zat": c.goal_zat,
+                "deadline": c.deadline,
+                "ufvk": c.ufvk,
+                "birthday": c.birthday,
+                "address": c.address,
+                "cid": c.cid,
+                "verified": bool(st and st.is_verified(c.slug)),
+            },
+            "state": st.to_dict() if st else None,
+            "error": err,
+        }
+
+    @app.get("/api/c/{slug}/history")
+    def campaign_history(slug: str):
+        """The raw wallet history the page is computed from (public via the UFVK anyway)."""
+        c = campaign_or_404(slug)
+        try:
+            return backend.history(c.wallet)
+        except BackendError as exc:
+            raise HTTPException(503, str(exc))
+
+    @app.post("/api/c/{slug}/request")
+    def payment_request(slug: str, body: PaymentRequestIn, request: Request):
+        """Build a donor payment request with the server-side protocol code.
+
+        For votes the signature is checked before the donor pays, so a
+        browser bug cannot make anyone pay for a vote that would not count.
+        """
+        c = campaign_or_404(slug)
+        if not request_limit.allow(client_ip(request)):
+            raise HTTPException(429, "too many requests")
+        try:
+            pk = p.b64url_decode(body.pk)
+            if body.type == "donation":
+                amount = p.parse_zec(body.amount or "")
+                if amount <= 0:
+                    raise p.ProtocolError("amount must be positive")
+                memo = p.memo_donation(pk, body.message or "")
+            elif body.type == "vote":
+                amount = p.parse_zec(body.amount) if body.amount else VOTE_ZAT
+                if amount < VOTE_ZAT:
+                    raise p.ProtocolError("vote payment too small")
+                sig = p.b64url_decode(body.sig or "")
+                memo = p.memo_vote(body.pid or 0, body.choice or 0, body.seq or 0, pk, sig)
+                vote = p.parse_memo(memo)
+                if not isinstance(vote, p.Vote) or not p.verify_vote(c.cid, vote):
+                    raise p.ProtocolError("vote signature does not verify")
+            else:
+                raise p.ProtocolError("unknown request type")
+            uri = p.payment_uri(c.address, amount, memo)
+        except p.ProtocolError as exc:
+            raise HTTPException(400, str(exc))
+        return {"memo": memo, "uri": uri, "amount": p.format_zec(amount), "address": c.address}
+
+    @app.get("/qr.svg")
+    def qr(d: str):
+        if len(d) > 2000 or not d.startswith("zcash:"):
+            raise HTTPException(400, "bad QR payload")
+        return Response(qr_svg(d), media_type="image/svg+xml",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+    # -- organizer tools ---------------------------------------------------------
+
+    @app.get("/c/{slug}/organizer", response_class=HTMLResponse)
+    def organizer(request: Request, slug: str):
+        c = campaign_or_404(slug)
+        st, err = load_state(c)
+        return render(request, "organizer.html", c=c, st=st, err=err, result=None,
+                      new=request.query_params.get("new") == "1")
+
+    @app.post("/c/{slug}/organizer", response_class=HTMLResponse)
+    def organizer_build(
+        request: Request,
+        slug: str,
+        action: str = Form(...),
+        text: str = Form(""),
+        question: str = Form(""),
+        options: str = Form(""),
+        hours: str = Form("24"),
+        pid: str = Form(""),
+        recipient: str = Form(""),
+        amount: str = Form(""),
+        receipt: str = Form(""),
+        txid: str = Form(""),
+    ):
+        c = campaign_or_404(slug)
+        st, err = load_state(c)
+        t = Texts(lang_of(request))
+        result: dict[str, Any] = {"action": action}
+        try:
+            pid_value = int(pid) if pid.strip() else None
+            to_address, zat = c.address, ORGANIZER_ZAT
+            if action == "claim":
+                memo = p.memo_claim(c.slug)
+            elif action == "news":
+                memo = p.memo_news(text)
+            elif action == "proposal":
+                tip = st.tip_height if st and st.tip_height else backend.chain_tip()
+                hours_value = max(1, min(24 * 60, int(hours or "24")))
+                close = int(tip) + hours_value * 3600 // BLOCK_SECONDS
+                opts = [o for o in (x.strip() for x in options.splitlines()) if o]
+                next_pid = 1 + max((pr.pid for pr in st.proposals), default=0) if st else 1
+                memo = p.memo_proposal(pid_value or next_pid, close, question, opts)
+            elif action == "spend":
+                to_address = recipient.strip()
+                zat = p.parse_zec(amount)
+                memo = p.memo_spend(pid_value, receipt.strip().lower() or None, text)
+            elif action == "explain":
+                memo = p.memo_explain(txid.strip().lower(), pid_value, receipt.strip().lower() or None, text)
+            else:
+                raise p.ProtocolError("unknown action")
+            uri = p.payment_uri(to_address, zat, memo)
+            result.update(memo=memo, uri=uri, address=to_address, amount=p.format_zec(zat),
+                          self_send=to_address == c.address)
+        except (p.ProtocolError, ValueError) as exc:
+            result["error"] = t.f("org_err", e=exc)
+        except BackendError as exc:
+            result["error"] = t.f("err_backend", e=exc)
+        return render(request, "organizer.html", c=c, st=st, err=err, result=result, new=False)
+
+    # -- new campaign -------------------------------------------------------------
+
+    def birthday_bounds() -> tuple[int, int, int | None]:
+        try:
+            tip = int(backend.chain_tip())
+        except (BackendError, TypeError, ValueError):
+            return min_birthday, 999_999_999, None
+        lo = max(min_birthday, tip - birthday_window) if birthday_window else min_birthday
+        return lo, tip, tip
+
+    @app.get("/new", response_class=HTMLResponse)
+    def new_form(request: Request):
+        lo, hi, tip = birthday_bounds()
+        form = {"birthday": str(max(lo, tip - 100)) if tip else ""}
+        return render(request, "new.html", form=form, errors=[], lo=lo, hi=hi)
+
+    @app.post("/new", response_class=HTMLResponse)
+    def new_submit(
+        request: Request,
+        title: str = Form(""),
+        organizer_name: str = Form(""),
+        description: str = Form(""),
+        goal: str = Form(""),
+        deadline: str = Form(""),
+        ufvk: str = Form(""),
+        birthday: str = Form(""),
+    ):
+        t = Texts(lang_of(request))
+        lo, hi, _ = birthday_bounds()
+        form = dict(title=title, organizer_name=organizer_name, description=description, goal=goal,
+                    deadline=deadline, ufvk=ufvk, birthday=birthday)
+        errors: list[str] = []
+        title = p.clean_text(title)[:120]
+        ufvk = ufvk.strip()
+        if not title:
+            errors.append(t.err_title)
+        try:
+            goal_zat = p.parse_zec(goal) if goal.strip() else 0
+        except p.ProtocolError:
+            errors.append(t.err_goal)
+            goal_zat = 0
+        if not ufvk.isascii() or not ufvk.startswith(("uview1", "uviewtest1", "uviewdemo1")) or len(ufvk) > 2000:
+            errors.append(t.err_ufvk)
+        elif store.by_ufvk(ufvk):
+            errors.append(t.err_ufvk_used)
+        try:
+            birthday_value = int(birthday)
+            if not (lo <= birthday_value <= hi):
+                raise ValueError
+        except ValueError:
+            errors.append(t.f("err_birthday", lo=lo, hi=hi))
+            birthday_value = 0
+        if not errors and not create_limit.allow(client_ip(request)):
+            errors.append(t.err_rate)
+        if errors:
+            return render(request, "new.html", status=400, form=form, errors=errors, lo=lo, hi=hi)
+
+        cid = p.campaign_id(ufvk)
+        wallet = f"c-{cid}"
+        try:
+            try:
+                backend.create_wallet(wallet, ufvk, birthday_value)
+            except BackendError as exc:
+                if "already" not in str(exc).lower():
+                    raise
+            address = backend.new_address(wallet)
+        except BackendError as exc:
+            msg = t.err_ufvk if exc.code == -8 else t.f("err_backend", e=exc)
+            return render(request, "new.html", status=400, form=form, errors=[msg], lo=lo, hi=hi)
+        slug = store.free_slug(slugify(title))
+        store.add(Campaign(
+            slug=slug, title=title, ufvk=ufvk, birthday=birthday_value, wallet=wallet, address=address,
+            organizer=p.clean_text(organizer_name)[:120], description=description.strip()[:4000],
+            goal_zat=goal_zat, deadline=deadline.strip()[:10],
+        ))
+        return RedirectResponse(f"/c/{slug}/organizer?new=1", status_code=303)
+
+    # -- misc -----------------------------------------------------------------------
+
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True, "demo": demo}
+
+    if demo:
+        @app.post("/demo/pay/{slug}")
+        def demo_pay(slug: str, body: DemoPayIn):
+            c = campaign_or_404(slug)
+            try:
+                txid = backend.pay_uri(c.wallet, body.uri, organizer=body.organizer)
+            except (p.ProtocolError, ValueError) as exc:
+                raise HTTPException(400, str(exc))
+            cache.drop(c.slug)
+            return {"txid": txid}
+
+        @app.post("/demo/mine")
+        def demo_mine():
+            height = backend.mine()
+            for c in store.all():
+                cache.drop(c.slug)
+            return {"height": height}
+
+    @app.exception_handler(404)
+    async def not_found(request: Request, exc):
+        if request.url.path.startswith(("/api/", "/qr", "/demo/", "/static/")):
+            return JSONResponse({"detail": getattr(exc, "detail", "not found")}, status_code=404)
+        return render(request, "404.html", status=404)
+
+    return app

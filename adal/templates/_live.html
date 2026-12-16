@@ -1,0 +1,143 @@
+{% if err %}<div class="alert {{ 'bad' if err == 'node_down_empty' else 'warn' }}">{{ t['w_' ~ err] }}</div>{% endif %}
+{% if st %}
+<section class="card stats">
+  <div class="verified-line">
+    {% if st.is_verified(c.slug) %}
+      <span class="badge ok">✓ {{ t.verified }}</span>
+      <span class="small muted">{{ t.f('verified_d', h=st.verified[c.slug].height) }}</span>
+    {% else %}
+      <span class="badge">{{ t.unverified }}</span>
+      <span class="small muted">{{ t.unverified_d }}</span>
+    {% endif %}
+  </div>
+  <div class="raised">
+    <div class="big">{{ st.raised_zat|zec }} <small>ZEC</small></div>
+    <div class="muted">{{ kzt(st.raised_zat) }}{% if c.goal_zat %} · {{ t.goal }} {{ c.goal_zat|zec }} ZEC{% endif %}</div>
+    {% if c.goal_zat %}<progress class="bar" max="100" value="{{ percent(st.raised_zat, c.goal_zat) }}"></progress>{% endif %}
+    {% if st.pending_in_zat %}<div class="small pending-text">+ {{ st.pending_in_zat|zec }} ZEC · {{ t.pending }}</div>{% endif %}
+  </div>
+  <div class="kpis">
+    <div><b>{{ st.donations_count }}</b><span>{{ t.donations_n }}</span></div>
+    <div><b>{{ st.donor_keys }}</b><span>{{ t.donors_keys }}</span></div>
+    <div><b>{{ st.spent_zat|zec }}</b><span>ZEC · {{ t.spent }}</span></div>
+    <div><b>{% if st.explained_share is not none %}{{ (st.explained_share * 100)|round|int }}%{% else %}—{% endif %}</b><span>{{ t.explained }}</span></div>
+  </div>
+  <div class="balance-line small">
+    {% if st.balance_checked and not st.hidden_outflow_zat %}<span class="ok-text">✓ {{ t.balance_ok }}</span> · {{ st.balance_zat|zec }} ZEC
+    {% elif st.balance_checked %}<span class="bad-text">✗ {{ t.balance }} {{ st.balance_zat|zec }} ZEC</span>
+    {% else %}<span class="muted">{{ t.balance_wait }}</span>{% endif %}
+    <span class="muted"> · {{ t.fees }} {{ st.fees_zat|zec }} ZEC · block {{ st.tip_height or '—' }}</span>
+  </div>
+</section>
+
+{% for w in st.warnings %}
+  {% if w == 'hidden_outflow' %}<div class="alert bad">{{ t.f('w_hidden_outflow', x=(st.hidden_outflow_zat|zec)) }}</div>
+  {% elif w == 'unexplained_spends' %}<div class="alert bad">{{ t.f('w_unexplained_spends', x=(st.unexplained_zat|zec)) }}</div>
+  {% elif w == 'invalid_votes' %}<div class="alert info">{{ t.f('w_invalid_votes', n=st.counters.invalid_votes) }}</div>
+  {% elif w in ('syncing', 'balance_above_history') %}<div class="alert warn">{{ t['w_' ~ w] }}</div>
+  {% else %}<div class="alert info">{{ t['w_' ~ w] }}</div>{% endif %}
+{% endfor %}
+
+<nav class="tabs" role="tablist">
+  <button type="button" data-tab="votes">{{ t.tab_votes }} <span>{{ st.proposals|length }}</span></button>
+  <button type="button" data-tab="spends">{{ t.tab_spends }} <span>{{ st.spends|length }}</span></button>
+  <button type="button" data-tab="donations">{{ t.tab_donations }} <span>{{ st.donations|length }}</span></button>
+  <button type="button" data-tab="news">{{ t.tab_news }} <span>{{ st.news|length }}</span></button>
+  <button type="button" data-tab="verify">{{ t.tab_verify }}</button>
+</nav>
+
+<section class="card tab" data-panel="votes">
+  {% for pr in st.proposals|reverse %}
+  <article class="proposal">
+    <header>
+      <h3>{{ t.f('proposal', n=pr.pid) }}. {{ pr.question }}</h3>
+      {% if pr.status == 'open' %}<span class="badge ok">{{ t.open }}</span>
+      {% elif pr.status == 'closed' %}<span class="badge">{{ t.closed }}</span>
+      {% else %}<span class="badge">{{ t.proposal_pending }}</span>{% endif %}
+    </header>
+    {% for o in pr.options %}
+    <div class="option{{ ' leader' if pr.leader == o.n }}">
+      <div class="option-row"><span>{{ o.n }}. {{ o.text }}{% if pr.leader == o.n %} · <b>{{ t.leader }}</b>{% endif %}</span>
+        <span class="muted">{{ o.weight_zat|zec }} ZEC · {{ o.voters }}</span></div>
+      <progress class="bar thin" max="100" value="{{ percent(o.weight_zat, pr.weight_zat) }}"></progress>
+    </div>
+    {% endfor %}
+    <p class="small muted">
+      {{ pr.voters }} {{ t.voters }} · {{ t.turnout }} {{ percent(pr.weight_zat, pr.eligible_zat) }}%
+      {% if pr.status == 'open' %} · {{ t.f('closes_in', t=blocks(pr.blocks_left)) }}{% endif %}
+      {% if pr.pending_votes %} · {{ pr.pending_votes }} {{ t.pending_votes }}{% endif %}
+      {% if pr.rejected_votes %} · {{ pr.rejected_votes }} {{ t.rejected_votes }}{% endif %}
+      {% if pr.spent_zat %} · {{ pr.spent_zat|zec }} ZEC {{ t.spent_for }}{% endif %}
+    </p>
+    {% if pr.status == 'open' %}
+    <button type="button" class="btn btn-small" data-vote-pid="{{ pr.pid }}" data-question="{{ pr.question }}"
+      data-options='{{ pr.options|map(attribute="text")|list|tojson }}'>{{ t.vote_btn }}</button>
+    {% endif %}
+  </article>
+  {% else %}<p class="muted">{{ t.no_votes }}</p>{% endfor %}
+</section>
+
+<section class="card tab" data-panel="spends">
+  <ul class="list">
+  {% for s in st.spends %}
+    <li class="item{{ ' bad' if s.explained is false }}{{ ' pending' if s.pending }}">
+      <div class="item-main"><b>−{{ s.zat|zec }} ZEC</b> <span class="muted">{{ kzt(s.zat) }}</span>
+        {% if s.explained %}<span class="badge ok">{{ t.spend_explained }}</span>
+        {% elif s.explained is none %}<span class="badge">{{ t.spend_checking }}</span>
+        {% else %}<span class="badge bad">{{ t.spend_unexplained }}</span>{% endif %}
+      </div>
+      {% if s.description %}<p>{{ s.description }}</p>{% elif s.memo %}<p class="muted">«{{ s.memo }}»</p>{% endif %}
+      <p class="small muted">{% if s.pending %}{{ t.pending }}{% else %}{{ s.time|dt }}{% endif %}
+        · {{ t.recipient }} <code>{{ s.recipient|short }}</code>
+        {% if s.pid %} · {{ t.f('for_proposal', n=s.pid) }}{% endif %}
+        {% if s.receipt %} · {{ t.receipt }} <code title="{{ s.receipt }}">{{ s.receipt[:12] }}…</code>{% endif %}
+        {% if s.explained_later %} · {{ t.f('spend_later', h=s.explained_later) }}{% endif %}
+        · tx <code title="{{ s.txid }}">{{ s.txid[:10] }}…</code></p>
+    </li>
+  {% else %}<li class="muted">{{ t.no_spends }}</li>{% endfor %}
+  </ul>
+</section>
+
+<section class="card tab" data-panel="donations">
+  <ul class="list">
+  {% for d in st.donations %}
+    <li class="item{{ ' pending' if d.pending }}"{% if d.pk %} data-pk="{{ d.pk }}"{% endif %}>
+      <div class="item-main"><b>+{{ d.zat|zec }} ZEC</b> <span class="muted">{{ kzt(d.zat) }}</span>
+        {% if d.kind == 'vote' %}<span class="badge">{{ t.vote_payment }}</span>{% endif %}
+        <span class="badge ok mine-label" hidden>{{ t.your_donation }}</span>
+      </div>
+      {% if d.message %}<p>«{{ d.message }}»</p>{% endif %}
+      <p class="small muted">{% if d.fp %}{{ t.donor }} #{{ d.fp }}{% else %}{{ t.anon_donor }}{% endif %}
+        · {% if d.pending %}{{ t.pending }}{% else %}{{ d.time|dt }}{% endif %}
+        {% if d.memo_pending %} · {{ t.memo_loading }}{% endif %}
+        {% if d.note %} · <span class="warn-text">{{ t['note_' ~ d.note] }}</span>{% endif %}</p>
+    </li>
+  {% else %}<li class="muted">{{ t.no_donations }}</li>{% endfor %}
+  </ul>
+</section>
+
+<section class="card tab" data-panel="news">
+  <ul class="list">
+  {% for n in st.news %}
+    <li class="item{{ ' pending' if n.pending }}"><p>{{ n.text }}</p>
+      <p class="small muted">✓ {{ t.verified }} · {% if n.pending %}{{ t.pending }}{% else %}{{ n.time|dt }}{% endif %}</p></li>
+  {% else %}<li class="muted">{{ t.no_news }}</li>{% endfor %}
+  </ul>
+</section>
+
+<section class="card tab" data-panel="verify">
+  <h3>{{ t.verify_title }}</h3>
+  <p>{{ t.verify_d }}</p>
+  <dl class="copy-list">
+    <dt>{{ t.ufvk }}</dt><dd><code class="v-ufvk">{{ c.ufvk }}</code> <button class="link" type="button" data-copy=".v-ufvk">{{ t.copy }}</button></dd>
+    <dt>{{ t.birthday }}</dt><dd><code>{{ c.birthday }}</code></dd>
+    <dt>{{ t.address }}</dt><dd><code class="v-addr">{{ c.address }}</code> <button class="link" type="button" data-copy=".v-addr">{{ t.copy }}</button></dd>
+    <dt>{{ t.cid }}</dt><dd><code>{{ c.cid }}</code></dd>
+  </dl>
+  <p>{{ t.verify_steps }}</p>
+  <pre><code>zecd init --wallet check --ufvk "$UFVK" --birthday {{ c.birthday }}
+zecd
+adal verify --wallet check --ufvk "$UFVK"</code></pre>
+  <p class="small"><a href="/api/c/{{ c.slug }}">{{ t.raw_json }}</a> · <a href="/api/c/{{ c.slug }}/history">history.json</a> · <a href="/how#verify">{{ t.nav_how }}</a></p>
+</section>
+{% endif %}

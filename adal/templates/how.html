@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ t.how_title }}{% endblock %}
+{% block content %}
+<article class="prose">
+{% if lang == 'en' %}
+<h1>How Adal works</h1>
+<p class="lead">Adal is a fundraising page that stores nothing that matters. Every number comes from the Zcash chain, read with the campaign wallet's Unified Full Viewing Key (UFVK).</p>
+
+<h2>Roles</h2>
+<ul>
+  <li><b>Organizer</b> creates a separate wallet, publishes its UFVK, spends from their own wallet and explains each payment in its memo.</li>
+  <li><b>Donor</b> pays from any wallet by scanning a ZIP 321 QR code. The memo carries a donor key created in the browser, not an identity.</li>
+  <li><b>Observer</b> is anyone. They see income, spending and votes, and can recompute everything without Adal.</li>
+</ul>
+
+<h2>What the Zcash network enforces</h2>
+<ul>
+  <li>A shielded payment hides the sender, even from the recipient.</li>
+  <li>Only the holder of the spending key can move the money. Organizer messages count only inside transactions that spend the campaign's notes, so nobody else can write them.</li>
+  <li>A viewing key cannot spend.</li>
+  <li>History cannot be rewritten after it is in a block.</li>
+</ul>
+
+<h2>What Adal checks (and anyone can re-check)</h2>
+<ul>
+  <li>Income, spending and fees add up to the wallet balance. Money that leaves without a readable record (a payment built without the outgoing viewing key) shows up as a <b>hidden outflow</b>.</li>
+  <li>Every spend either has an explanation memo or is flagged in red. A later explanation is allowed, and its delay is shown.</li>
+  <li>Votes are Ed25519 signatures bound to this campaign. A vote's weight is what its key donated before the close; the latest vote of each key counts; forged, replayed or late votes do not.</li>
+  <li>"Organizer" messages sent into the wallet from outside are ignored.</li>
+</ul>
+
+<h2>What you still have to trust</h2>
+<ul>
+  <li>That the money bought what the memo says. The chain proves the payment, not the goods. A receipt hash in the memo lets the organizer prove a document later.</li>
+  <li>That the organizer is who they claim to be. "Verified organizer" proves control of the wallet, not identity.</li>
+  <li>An organizer can donate to their own campaign from another wallet to sway a vote and withdraw the money later. It is visible (a large donation, then a spend) but not provable.</li>
+  <li>Votes are advisory: Zcash cannot force the organizer to follow them, but everyone sees whether they did.</li>
+  <li>This server could show a wrong page. That is why the check below needs nothing from us.</li>
+</ul>
+
+<h2>What is public and what stays private</h2>
+<table>
+  <tr><th>Data</th><th>Who can see it</th></tr>
+  <tr><td>Donor's identity and address</td><td>Nobody (when paying from a shielded wallet)</td></tr>
+  <tr><td>Amount and time of each donation</td><td>Everyone with the UFVK, which is public</td></tr>
+  <tr><td>Memos: messages, donor keys, votes</td><td>Everyone with the UFVK</td></tr>
+  <tr><td>Spending: amount, recipient address, memo</td><td>Everyone with the UFVK</td></tr>
+  <tr><td>Link between a donation and a vote</td><td>Everyone, through the donor key, which is a pseudonym</td></tr>
+  <tr><td>The spending key</td><td>Only the organizer</td></tr>
+</table>
+<p class="small muted">Amounts and times can still be correlated: a donation of an unusual amount right after an exchange withdrawal can point to a person. Round amounts help.</p>
+
+<h2 id="verify">Verify without this server</h2>
+<ol>
+  <li>Install <a href="https://zecd.org">zecd</a> (a single static binary).</li>
+  <li>Create a watch-only wallet from the campaign's UFVK and birthday height: <code>zecd init --wallet check --ufvk "$UFVK" --birthday H</code>.</li>
+  <li>Run it and recompute: <code>adal verify --wallet check --ufvk "$UFVK"</code>. The totals, spends and vote results must match the page.</li>
+  <li>Or import the UFVK as "view only" into a wallet such as Zingo or YWallet and compare payments and memos by hand.</li>
+</ol>
+
+<h2>The protocol</h2>
+<p>All messages are one-line ZIP 302 text memos (the specification is in <code>docs/protocol.md</code>):</p>
+{% else %}
+<h1>Как работает Adal</h1>
+<p class="lead">Adal — страница сбора, которая сама не хранит ничего важного. Все цифры берутся из блокчейна Zcash по ключу просмотра (UFVK) кошелька сбора.</p>
+
+<h2>Кто участвует</h2>
+<ul>
+  <li><b>Организатор</b> заводит отдельный кошелёк, публикует его UFVK, тратит деньги своим кошельком и поясняет каждый платёж в мемо.</li>
+  <li><b>Донор</b> платит любым кошельком по QR-коду ZIP 321. В мемо — ключ донора, созданный в браузере, а не имя.</li>
+  <li><b>Наблюдатель</b> — кто угодно. Видит поступления, траты и голоса и может всё пересчитать без Adal.</li>
+</ul>
+
+<h2>Что гарантирует сеть Zcash</h2>
+<ul>
+  <li>Shielded-платёж скрывает отправителя, даже от получателя.</li>
+  <li>Потратить деньги может только владелец ключа трат. Сообщения организатора действуют только в транзакциях, которые тратят деньги сбора, поэтому никто другой написать их не может.</li>
+  <li>Ключ просмотра не умеет тратить.</li>
+  <li>Историю нельзя переписать после того, как она попала в блок.</li>
+</ul>
+
+<h2>Что проверяет Adal (и любой, кто повторит расчёт)</h2>
+<ul>
+  <li>Поступления, расходы и комиссии сходятся с балансом. Деньги, ушедшие без читаемой записи (платёж без ключа исходящих OVK), видны как <b>скрытый расход</b>.</li>
+  <li>У каждой траты есть мемо с пояснением, иначе она подсвечена красным. Пояснить можно и позже — задержка будет видна.</li>
+  <li>Голоса — подписи Ed25519, привязанные к этому сбору. Вес голоса — сумма пожертвований ключа до закрытия; засчитывается последний голос ключа; поддельные, повторённые и поздние голоса не считаются.</li>
+  <li>Сообщения «от организатора», присланные в кошелёк извне, игнорируются.</li>
+</ul>
+
+<h2>Что остаётся на доверии</h2>
+<ul>
+  <li>Что на деньги купили то, что написано в мемо. Блокчейн доказывает платёж, но не товар. Хеш чека в мемо позволяет позже предъявить документ.</li>
+  <li>Что организатор тот, за кого себя выдаёт. «Организатор подтверждён» доказывает владение кошельком, а не личность.</li>
+  <li>Организатор может пожертвовать сам себе с другого кошелька, чтобы повлиять на голосование, а потом вывести деньги. Это видно (крупный донат, затем расход), но не доказуемо.</li>
+  <li>Голосование рекомендательное: Zcash не заставит выполнить решение, но выполнено ли оно — видят все.</li>
+  <li>Этот сервер может показать неверную страницу. Поэтому проверка ниже не требует ничего от нас.</li>
+</ul>
+
+<h2>Что видно и что скрыто</h2>
+<table>
+  <tr><th>Данные</th><th>Кто видит</th></tr>
+  <tr><td>Личность и адрес донора</td><td>Никто (если платить с shielded-кошелька)</td></tr>
+  <tr><td>Сумма и время пожертвования</td><td>Все, у кого есть UFVK (он публичный)</td></tr>
+  <tr><td>Мемо: сообщения, ключи доноров, голоса</td><td>Все, у кого есть UFVK</td></tr>
+  <tr><td>Расходы: сумма, адрес получателя, мемо</td><td>Все, у кого есть UFVK</td></tr>
+  <tr><td>Связь пожертвования и голоса</td><td>Все — через ключ донора, это псевдоним</td></tr>
+  <tr><td>Ключ трат</td><td>Только организатор</td></tr>
+</table>
+<p class="small muted">Суммы и время всё же можно сопоставить: необычная сумма сразу после вывода с биржи может указать на человека. Круглые суммы помогают.</p>
+
+<h2 id="verify">Проверить без нашего сервера</h2>
+<ol>
+  <li>Установите <a href="https://zecd.org">zecd</a> (один статический файл).</li>
+  <li>Создайте кошелёк только для просмотра по UFVK и высоте создания: <code>zecd init --wallet check --ufvk "$UFVK" --birthday H</code>.</li>
+  <li>Запустите его и пересчитайте: <code>adal verify --wallet check --ufvk "$UFVK"</code>. Итоги, расходы и голоса должны совпасть со страницей.</li>
+  <li>Или импортируйте UFVK в кошелёк вроде Zingo или YWallet в режиме «только просмотр» и сравните платежи и мемо вручную.</li>
+</ol>
+
+<h2>Протокол</h2>
+<p>Все сообщения — однострочные текстовые мемо ZIP 302 (спецификация в <code>docs/protocol.md</code>):</p>
+{% endif %}
+<table class="protocol">
+  <tr><th></th><th>memo</th><th></th></tr>
+  <tr><td>organizer</td><td><code>ADAL1 C &lt;slug&gt;</code></td><td>claim / verified organizer</td></tr>
+  <tr><td>organizer</td><td><code>ADAL1 N &lt;text&gt;</code></td><td>update</td></tr>
+  <tr><td>organizer</td><td><code>ADAL1 P &lt;pid&gt; &lt;close_height&gt; &lt;question&gt;|&lt;opt1&gt;|&lt;opt2&gt;…</code></td><td>proposal</td></tr>
+  <tr><td>organizer</td><td><code>ADAL1 S &lt;pid|-&gt; &lt;sha256|-&gt; &lt;description&gt;</code></td><td>spend note</td></tr>
+  <tr><td>organizer</td><td><code>ADAL1 E &lt;txid&gt; &lt;pid|-&gt; &lt;sha256|-&gt; &lt;description&gt;</code></td><td>late explanation</td></tr>
+  <tr><td>donor</td><td><code>ADAL1 D &lt;pk&gt; [message]</code></td><td>donation</td></tr>
+  <tr><td>donor</td><td><code>ADAL1 V &lt;pid&gt; &lt;choice&gt; &lt;seq&gt; &lt;pk&gt; &lt;sig&gt;</code></td><td>signed vote</td></tr>
+</table>
+</article>
+{% endblock %}

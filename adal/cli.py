@@ -1,0 +1,248 @@
+"""adal command line.
+
+    adal demo                      offline demo on a simulated chain (no ZEC needed)
+    adal serve                     the web app against a real zecd
+    adal verify --wallet W --ufvk  recompute a campaign from your own zecd
+    adal pay "zcash:..."           pay a ZIP 321 request from a zecd spending wallet
+    adal campaign-add ...          register a campaign from the command line
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+import httpx
+
+from . import protocol as p
+from .tally import State, tally
+from .zecd import BackendError, Zecd
+
+
+def _zecd(args) -> Zecd:
+    return Zecd(args.zecd_url, args.zecd_user, args.zecd_password)
+
+
+def _add_zecd_args(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument("--zecd-url", default=os.environ.get("ADAL_ZECD_URL", "http://127.0.0.1:8232"))
+    ap.add_argument("--zecd-user", default=os.environ.get("ADAL_ZECD_USER", "zec"))
+    ap.add_argument("--zecd-password", default=os.environ.get("ADAL_ZECD_PASSWORD"))
+
+
+def cmd_serve(args) -> None:
+    import uvicorn
+
+    from .app import create_app
+    from .rates import Rates
+    from .store import Store
+
+    app = create_app(
+        _zecd(args), Store(args.db), rates=Rates.from_env(),
+        min_birthday=args.min_birthday, birthday_window=args.birthday_window or None,
+        repo_url=args.repo_url,
+    )
+    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True,
+                forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"))
+
+
+def cmd_demo(args) -> None:
+    import uvicorn
+
+    from .app import create_app
+    from .demo import seed
+    from .fakechain import FakeChain
+    from .rates import Rates
+    from .store import Store
+
+    chain = FakeChain(start_height=3_700_000)
+    store = Store(":memory:")
+    seed(chain, store)
+    chain.start_miner(args.block_seconds)
+    app = create_app(chain, store, demo=True, rates=Rates.from_env(), cache_ttl=1.0,
+                     birthday_window=None, repo_url=args.repo_url)
+    print(f"Adal demo: http://{args.host}:{args.port}  (simulated chain, a block every {args.block_seconds}s)")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+
+
+def compute(backend, wallet: str, cid: str, own: list[str]) -> State:
+    sync = backend.sync(wallet)
+    return tally(
+        backend.history(wallet),
+        cid=cid,
+        tip_height=sync.get("height"),
+        own_addresses=own,
+        balance_zat=backend.balance_zat(wallet),
+        enhanced_through=sync.get("enhanced_through"),
+        synced=bool(sync.get("synced")),
+    )
+
+
+def report(st: State) -> str:
+    z = p.format_zec
+    lines = [
+        f"campaign id   {st.cid}",
+        f"scanned to    block {st.tip_height}{'' if st.synced else ' (still syncing)'}",
+        f"raised        {z(st.raised_zat)} ZEC  ({st.donations_count} donations, "
+        f"{st.donor_keys} donor keys, {st.anonymous_count} anonymous)",
+        f"pending       {z(st.pending_in_zat)} ZEC",
+        f"spent         {z(st.spent_zat)} ZEC  (explained {z(st.explained_zat)}, unexplained {z(st.unexplained_zat)})",
+        f"fees          {z(st.fees_zat)} ZEC",
+        f"expected      {z(st.expected_balance_zat)} ZEC",
+        f"balance       {z(st.balance_zat) if st.balance_zat is not None else '?'} ZEC  "
+        + ("checked" if st.balance_checked else "not checked (pending payments or memos)"),
+        f"hidden out    {z(st.hidden_outflow_zat)} ZEC",
+        "verified      " + (", ".join(f"{k} (block {v['height']})" for k, v in st.verified.items()) or "no"),
+    ]
+    for pr in st.proposals:
+        lines.append(f"vote #{pr.pid}       {pr.question}  [{pr.status}, closes at {pr.close_height}]")
+        for o in pr.options:
+            mark = "  <- leading" if pr.leader == o.n else ""
+            lines.append(f"   {o.n}. {o.text:<32} {z(o.weight_zat):>14} ZEC  {o.voters} voters{mark}")
+    for s in st.spends:
+        what = s.description if s.explained else ("(checking memo)" if s.explained is None else "UNEXPLAINED")
+        lines.append(f"spend         -{z(s.zat)} ZEC  {what}  tx {s.txid[:16]}")
+    lines.append("warnings      " + (", ".join(st.warnings) or "none"))
+    return "\n".join(lines)
+
+
+def _summary(d: dict) -> dict:
+    keys = ("raised_zat", "spent_zat", "explained_zat", "unexplained_zat", "fees_zat",
+            "hidden_outflow_zat", "donations_count", "donor_keys")
+    out = {k: d.get(k) for k in keys}
+    out["proposals"] = [
+        {"pid": pr["pid"], "options": [(o["n"], o["weight_zat"], o["voters"]) for o in pr["options"]]}
+        for pr in d.get("proposals", [])
+    ]
+    return out
+
+
+def cmd_verify(args) -> int:
+    cid = args.cid or (p.campaign_id(args.ufvk) if args.ufvk else None)
+    if not cid:
+        print("give --ufvk (or --cid) so vote signatures can be checked", file=sys.stderr)
+        return 2
+    backend = _zecd(args)
+    try:
+        st = compute(backend, args.wallet, cid, args.address or [])
+    except BackendError as exc:
+        print(f"zecd: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(st.to_dict(), ensure_ascii=False, indent=1))
+    else:
+        print(report(st))
+    if args.compare:
+        claimed = httpx.get(args.compare, timeout=20).json()["state"]
+        ours, theirs = _summary(st.to_dict()), _summary(claimed or {})
+        if ours == theirs:
+            print("\nMATCH: the page shows exactly what this node computes.")
+        else:
+            print("\nMISMATCH between this node and the page:")
+            for k in ours:
+                if ours[k] != theirs.get(k):
+                    print(f"  {k}: node={ours[k]} page={theirs.get(k)}")
+            return 3
+    return 0
+
+
+def cmd_pay(args) -> int:
+    req = p.parse_payment_uri(args.uri)
+    if not req.amount_zat:
+        print("the request has no amount", file=sys.stderr)
+        return 2
+    print(f"pay {p.format_zec(req.amount_zat)} ZEC to {req.address}\nmemo: {req.memo or '(none)'}")
+    if not args.yes and input("send? [y/N] ").strip().lower() != "y":
+        return 1
+    try:
+        txid = _zecd(args).send(args.wallet, req.address, p.format_zec(req.amount_zat), req.memo)
+    except BackendError as exc:
+        print(f"zecd: {exc}", file=sys.stderr)
+        return 1
+    print(txid)
+    return 0
+
+
+def cmd_campaign_add(args) -> int:
+    from .store import Campaign, Store, slugify
+
+    store = Store(args.db)
+    backend = _zecd(args)
+    cid = p.campaign_id(args.ufvk)
+    wallet = args.wallet or f"c-{cid}"
+    if not args.wallet:
+        try:
+            backend.create_wallet(wallet, args.ufvk, args.birthday)
+        except BackendError as exc:
+            if "already" not in str(exc).lower():
+                raise
+    address = backend.new_address(wallet)
+    slug = store.free_slug(args.slug or slugify(args.title))
+    store.add(Campaign(slug=slug, title=args.title, ufvk=args.ufvk, birthday=args.birthday, wallet=wallet,
+                       address=address, organizer=args.organizer or "", description=args.description or "",
+                       goal_zat=p.parse_zec(args.goal) if args.goal else 0, deadline=args.deadline or ""))
+    print(f"/c/{slug}  wallet={wallet}  address={address}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="adal", description="Honest fundraising on Zcash")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    repo = os.environ.get("ADAL_REPO_URL", "https://github.com/adal-zcash/adal")
+
+    s = sub.add_parser("serve", help="run the web app against zecd")
+    _add_zecd_args(s)
+    s.add_argument("--db", default=os.environ.get("ADAL_DB", "adal.db"))
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--min-birthday", type=int, default=int(os.environ.get("ADAL_MIN_BIRTHDAY", "1")))
+    s.add_argument("--birthday-window", type=int, default=int(os.environ.get("ADAL_BIRTHDAY_WINDOW", "200000")),
+                   help="oldest birthday accepted for new campaigns, in blocks below the tip (0 = any)")
+    s.add_argument("--repo-url", default=repo)
+    s.set_defaults(fn=cmd_serve)
+
+    d = sub.add_parser("demo", help="offline demo on a simulated chain")
+    d.add_argument("--host", default="127.0.0.1")
+    d.add_argument("--port", type=int, default=8000)
+    d.add_argument("--block-seconds", type=float, default=4.0)
+    d.add_argument("--repo-url", default=repo)
+    d.set_defaults(fn=cmd_demo)
+
+    v = sub.add_parser("verify", help="recompute a campaign from your own zecd")
+    _add_zecd_args(v)
+    v.add_argument("--wallet", required=True, help="watch-only wallet created from the campaign UFVK")
+    v.add_argument("--ufvk")
+    v.add_argument("--cid")
+    v.add_argument("--address", action="append", help="campaign address (repeatable)")
+    v.add_argument("--compare", help="campaign JSON URL to compare with, e.g. https://host/api/c/slug")
+    v.add_argument("--json", action="store_true")
+    v.set_defaults(fn=cmd_verify)
+
+    pay = sub.add_parser("pay", help="pay a ZIP 321 request from a zecd spending wallet")
+    _add_zecd_args(pay)
+    pay.add_argument("uri")
+    pay.add_argument("--wallet", default=None)
+    pay.add_argument("--yes", action="store_true")
+    pay.set_defaults(fn=cmd_pay)
+
+    c = sub.add_parser("campaign-add", help="register a campaign")
+    _add_zecd_args(c)
+    c.add_argument("--db", default=os.environ.get("ADAL_DB", "adal.db"))
+    c.add_argument("--title", required=True)
+    c.add_argument("--ufvk", required=True)
+    c.add_argument("--birthday", type=int, required=True)
+    c.add_argument("--slug")
+    c.add_argument("--wallet", help="use an existing zecd wallet instead of creating a fleet wallet")
+    c.add_argument("--organizer")
+    c.add_argument("--description")
+    c.add_argument("--goal")
+    c.add_argument("--deadline")
+    c.set_defaults(fn=cmd_campaign_add)
+
+    args = ap.parse_args(argv)
+    return args.fn(args) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

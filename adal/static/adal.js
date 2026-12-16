@@ -1,0 +1,317 @@
+/* Adal browser code: donor key, vote signing, payment QR, live refresh.
+ *
+ * The donor key is an Ed25519 key made with WebCrypto and kept in
+ * localStorage. It is a voting pseudonym, not a wallet key: it holds no
+ * funds and is never sent anywhere except as a public key inside memos.
+ */
+(function () {
+  "use strict";
+  document.documentElement.classList.add("js");
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const SEQ_EPOCH = 1767225600; // 2026-01-01T00:00:00Z: vote sequence numbers count seconds from here
+
+  // -- base64url --------------------------------------------------------------
+  function b64url(bytes) {
+    let s = "";
+    new Uint8Array(bytes).forEach((b) => (s += String.fromCharCode(b)));
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  // -- donor key ----------------------------------------------------------------
+  const keyName = (cid) => "adal.key." + cid;
+
+  function storedKey(cid) {
+    try { return JSON.parse(localStorage.getItem(keyName(cid)) || "null"); } catch (e) { return null; }
+  }
+
+  async function donorKey(cid, create) {
+    let jwk = storedKey(cid);
+    if (!jwk) {
+      if (!create) return null;
+      const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+      jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+      localStorage.setItem(keyName(cid), JSON.stringify(jwk));
+    }
+    const priv = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["sign"]);
+    return { priv: priv, pk: jwk.x };
+  }
+
+  async function signVote(key, cid, pid, choice, seq) {
+    const msg = new TextEncoder().encode(["ADAL1", "VOTE", cid, pid, choice, seq].join(" "));
+    return b64url(await crypto.subtle.sign({ name: "Ed25519" }, key.priv, msg));
+  }
+
+  function nextSeq(cid, pid) {
+    const name = "adal.seq." + cid + "." + pid;
+    const prev = parseInt(localStorage.getItem(name) || "0", 10);
+    const seq = Math.max(prev + 1, Math.floor(Date.now() / 1000) - SEQ_EPOCH);
+    localStorage.setItem(name, String(seq));
+    return seq;
+  }
+
+  function cryptoMissing() {
+    return !(window.crypto && crypto.subtle);
+  }
+
+  // -- payment requests -------------------------------------------------------------
+  async function requestPayment(slug, body) {
+    const r = await fetch("/api/c/" + encodeURIComponent(slug) + "/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
+    return data;
+  }
+
+  function showPay(box, req) {
+    box.hidden = false;
+    box.dataset.uri = req.uri;
+    $(".qr", box).src = "/qr.svg?d=" + encodeURIComponent(req.uri);
+    $(".pay-link", box).href = req.uri;
+    $(".pay-address", box).textContent = req.address;
+    $(".pay-amount", box).textContent = req.amount;
+    $(".pay-memo", box).textContent = req.memo;
+    const status = $(".demo-status", box);
+    if (status && status.dataset.original) status.textContent = status.dataset.original;
+  }
+
+  function fail(el, err) {
+    let note = $(".error-note", el);
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "alert bad error-note";
+      el.prepend(note);
+    }
+    note.textContent = String(err && err.message ? err.message : err);
+  }
+
+  // -- donate -------------------------------------------------------------------------
+  const donate = $("#donate");
+  if (donate) {
+    const slug = donate.dataset.slug;
+    const cid = donate.dataset.cid;
+    $("#donate-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      try {
+        if (cryptoMissing()) throw new Error("WebCrypto unavailable: open the page over HTTPS");
+        const key = await donorKey(cid, true);
+        const req = await requestPayment(slug, {
+          type: "donation",
+          amount: form.amount.value.trim().replace(",", "."),
+          message: form.message.value,
+          pk: key.pk,
+        });
+        const old = $(".error-note", donate);
+        if (old) old.remove();
+        showPay($("#donate-pay"), req);
+        markMine();
+      } catch (err) {
+        fail(donate, err);
+      }
+    });
+
+    // key backup / restore
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest('[data-action="key-backup"]')) return;
+      const jwk = storedKey(cid);
+      if (!jwk) return;
+      const blob = new Blob([JSON.stringify({ adal: 1, cid: cid, campaign: slug, jwk: jwk }, null, 1)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "adal-key-" + slug + ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    const restore = $('[data-action="key-restore"]');
+    if (restore) restore.addEventListener("change", async () => {
+      const status = $(".key-status", donate);
+      try {
+        const data = JSON.parse(await restore.files[0].text());
+        if (data.cid !== cid || !data.jwk || data.jwk.crv !== "Ed25519" || !data.jwk.d) throw new Error("wrong key file");
+        localStorage.setItem(keyName(cid), JSON.stringify(data.jwk));
+        status.textContent = "✓ " + status.dataset.restored;
+        markMine();
+      } catch (err) {
+        status.textContent = String(err.message || err);
+      }
+    });
+  }
+
+  // -- vote ---------------------------------------------------------------------------
+  const dialog = $("#vote-dialog");
+  if (dialog && donate) {
+    const slug = donate.dataset.slug;
+    const cid = donate.dataset.cid;
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-vote-pid]");
+      if (!btn) return;
+      dialog.dataset.pid = btn.dataset.votePid;
+      $(".vote-question", dialog).textContent = btn.dataset.question;
+      const box = $(".vote-options", dialog);
+      box.textContent = "";
+      JSON.parse(btn.dataset.options).forEach((text, i) => {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = "choice";
+        input.value = String(i + 1);
+        input.required = true;
+        label.append(input, document.createTextNode(" " + (i + 1) + ". " + text));
+        box.append(label);
+      });
+      $("#vote-pay").hidden = true;
+      $(".vote-nokey", dialog).hidden = !!storedKey(cid);
+      const old = $(".error-note", dialog);
+      if (old) old.remove();
+      dialog.showModal();
+    });
+    $("#vote-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const key = await donorKey(cid, false);
+        if (!key) {
+          $(".vote-nokey", dialog).hidden = false;
+          return;
+        }
+        const pid = parseInt(dialog.dataset.pid, 10);
+        const choice = parseInt(e.currentTarget.choice.value, 10);
+        const seq = nextSeq(cid, pid);
+        const sig = await signVote(key, cid, pid, choice, seq);
+        const req = await requestPayment(slug, { type: "vote", pk: key.pk, pid: pid, choice: choice, seq: seq, sig: sig });
+        showPay($("#vote-pay"), req);
+      } catch (err) {
+        fail(dialog, err);
+      }
+    });
+  }
+
+  // -- your donations ----------------------------------------------------------------
+  function markMine() {
+    if (!donate) return;
+    const jwk = storedKey(donate.dataset.cid);
+    if (!jwk) return;
+    $$("[data-pk]").forEach((el) => {
+      const mine = el.dataset.pk === jwk.x;
+      el.classList.toggle("mine", mine);
+      const label = $(".mine-label", el);
+      if (label) label.hidden = !mine;
+    });
+  }
+
+  // -- tabs and live refresh ------------------------------------------------------------
+  let currentTab = sessionStorage.getItem("adal.tab") || "votes";
+  function applyTabs() {
+    const buttons = $$("[data-tab]");
+    if (!buttons.length) return;
+    if (!buttons.some((b) => b.dataset.tab === currentTab)) currentTab = buttons[0].dataset.tab;
+    buttons.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === currentTab)));
+    $$("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== currentTab));
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tab]");
+    if (!b) return;
+    currentTab = b.dataset.tab;
+    sessionStorage.setItem("adal.tab", currentTab);
+    applyTabs();
+  });
+
+  const live = $("#live");
+  if (live) {
+    applyTabs();
+    markMine();
+    const every = parseInt(live.dataset.every || "10000", 10);
+    let busy = false;
+    async function refresh() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const r = await fetch(live.dataset.src, { cache: "no-store" });
+        if (r.ok) {
+          live.innerHTML = await r.text();
+          applyTabs();
+          markMine();
+        }
+      } catch (e) {
+        /* offline: keep the last view */
+      } finally {
+        busy = false;
+      }
+    }
+    setInterval(refresh, every);
+    document.addEventListener("visibilitychange", refresh);
+    window.adalRefresh = refresh;
+  }
+
+  // -- copy buttons -----------------------------------------------------------------------
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-copy]");
+    if (!btn) return;
+    const scope = btn.closest(".copy-list") || document;
+    const target = $(btn.dataset.copy, scope);
+    if (!target) return;
+    try {
+      await navigator.clipboard.writeText(target.textContent.trim());
+      const old = btn.textContent;
+      btn.textContent = document.body.dataset.copied || "✓";
+      setTimeout(() => (btn.textContent = old), 1500);
+    } catch (err) {
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  });
+
+  // -- receipt hashing (the file never leaves the browser) --------------------------------
+  $$("input[type=file][data-hash-into]").forEach((input) => {
+    input.addEventListener("change", async () => {
+      const form = input.closest("form");
+      const out = form.querySelector('[name="' + input.dataset.hashInto + '"]');
+      if (!input.files.length) { out.value = ""; return; }
+      const digest = await crypto.subtle.digest("SHA-256", await input.files[0].arrayBuffer());
+      out.value = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      let note = input.parentElement.querySelector(".hash-note");
+      if (!note) {
+        note = document.createElement("code");
+        note.className = "hash-note small";
+        input.parentElement.append(note);
+      }
+      note.textContent = "SHA-256 " + out.value;
+    });
+  });
+
+  // -- demo-only payments -------------------------------------------------------------------
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest('[data-action="demo-pay"], [data-action="demo-org-pay"]');
+    if (!btn) return;
+    const organizer = btn.dataset.action === "demo-org-pay";
+    const box = organizer ? btn.closest(".result") : btn.closest(".pay-box");
+    const uri = organizer ? btn.dataset.uri : box.dataset.uri;
+    const slug = organizer ? btn.dataset.slug : donate.dataset.slug;
+    const status = $(".demo-status", box);
+    btn.disabled = true;
+    try {
+      const r = await fetch("/demo/pay/" + encodeURIComponent(slug), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uri: uri, organizer: organizer }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
+      if (status) {
+        status.dataset.original = status.dataset.original || status.textContent;
+        status.textContent = status.dataset.paid + " tx " + data.txid.slice(0, 10) + "…";
+      }
+      if (window.adalRefresh) setTimeout(window.adalRefresh, 300);
+    } catch (err) {
+      if (status) status.textContent = String(err.message || err);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();
