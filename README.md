@@ -146,7 +146,7 @@ or pay them from a zecd spending wallet: `python -m adal pay --wallet organizer 
 .venv/bin/python -m pytest -q
 ```
 
-**Expected result:** all tests pass (98 at the time of writing). They cover the memo grammar and ZIP 321
+**Expected result:** all tests pass (105 at the time of writing). They cover the memo grammar and ZIP 321
 encoding (including the ZIP's own test vector), vote signatures (tampering, other campaign, other key),
 accounting (self-sends, fees, explained, unexplained and late-explained spends, hidden outflow,
 spoofed organizer messages), voting (weights, vote changes, replays, late votes, snapshot at close,
@@ -161,6 +161,20 @@ tools, campaign onboarding, rate limits, node outage).
    weight 0.0501 ZEC (the donation plus the vote payment).
 4. Open the red-flag campaign. Expected: "Hidden outflow: 0.4001 ZEC" and "Spending without an
    explanation: 0.5 ZEC".
+
+**Live end-to-end check (real wallets, tiny amounts):** `python -m adal e2e` pays a tagged donation and
+a signed vote from a donor wallet, then a claim, a proposal, news, an explained spend, a spend without a
+memo and its later explanation from the campaign wallet. After every step it waits until the public JSON
+shows the result, then checks the accounting (raised, spent, fees, balance, no hidden outflow):
+
+```bash
+python -m adal e2e --site http://127.0.0.1:8000 --slug <campaign> \
+  --zecd-url http://127.0.0.1:8232 --organizer-wallet organizer \
+  --donor-url http://127.0.0.1:8242 --donor-wallet donor --save-fixture mainnet.json --yes
+```
+
+Without real ZEC the same scenario runs against `python -m adal fakezecd`, a zecd-compatible RPC server
+on the simulated chain; the test suite does this on every run (`tests/test_zecd_rpc.py`).
 
 **Independent check on mainnet:** create a watch-only wallet from the campaign's UFVK in your own zecd,
 then `python -m adal verify --wallet <name> --ufvk <UFVK> --compare https://<host>/api/c/<slug>`.
