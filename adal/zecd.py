@@ -41,11 +41,15 @@ class Zecd:
         self._client = httpx.Client(auth=auth, timeout=timeout)
         self._ids = itertools.count(1)
 
-    def call(self, method: str, params: list | tuple = (), wallet: str | None = None) -> Any:
+    def call(self, method: str, params: list | tuple = (), wallet: str | None = None,
+             timeout: float | None = None) -> Any:
         path = f"/wallet/{wallet}" if wallet else "/"
         body = {"jsonrpc": "1.0", "id": next(self._ids), "method": method, "params": list(params)}
         try:
-            r = self._client.post(self.url + path, json=body)
+            if timeout is None:
+                r = self._client.post(self.url + path, json=body)
+            else:
+                r = self._client.post(self.url + path, json=body, timeout=timeout)
         except httpx.HTTPError as exc:
             raise BackendError(f"zecd unreachable: {exc.__class__.__name__}") from exc
         if r.status_code == 401:
@@ -145,8 +149,9 @@ class Zecd:
     # -- organizer CLI (needs a spending wallet, never on the public server) --
 
     def send(self, wallet: str | None, address: str, amount: str, memo: str | None = None) -> str:
+        """sendtoaddress: builds, proves and broadcasts, so it can take a while."""
         memo_hex = memo.encode("utf-8").hex() if memo else None
         params: list = [address, amount, "", "", False, False, None, "", False, None, False]
         if memo_hex:
             params.append(memo_hex)
-        return self.call("sendtoaddress", params, wallet=wallet)
+        return self.call("sendtoaddress", params, wallet=wallet, timeout=180.0)

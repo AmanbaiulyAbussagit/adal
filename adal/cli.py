@@ -5,6 +5,8 @@
     adal verify --wallet W --ufvk  recompute a campaign from your own zecd
     adal pay "zcash:..."           pay a ZIP 321 request from a zecd spending wallet
     adal campaign-add ...          register a campaign from the command line
+    adal e2e ...                   live end-to-end check with real wallets (spends tiny amounts)
+    adal fakezecd                  a zecd-compatible RPC server on a simulated chain (development)
 """
 
 from __future__ import annotations
@@ -21,12 +23,15 @@ from .tally import State, tally
 from .zecd import BackendError, Zecd
 
 
-def _zecd(args) -> Zecd:
-    password = args.zecd_password
-    if not password and args.zecd_password_file:
-        with open(args.zecd_password_file, encoding="utf-8") as f:
+def _read_password(password: str | None, password_file: str | None) -> str | None:
+    if not password and password_file:
+        with open(password_file, encoding="utf-8") as f:
             password = f.read().strip()
-    return Zecd(args.zecd_url, args.zecd_user, password)
+    return password
+
+
+def _zecd(args) -> Zecd:
+    return Zecd(args.zecd_url, args.zecd_user, _read_password(args.zecd_password, args.zecd_password_file))
 
 
 def _add_zecd_args(ap: argparse.ArgumentParser) -> None:
@@ -194,6 +199,59 @@ def cmd_campaign_add(args) -> int:
     return 0
 
 
+def cmd_e2e(args) -> int:
+    from .e2e import E2EError, LiveCheck, Plan
+
+    plan = Plan(donation_zat=p.parse_zec(args.donation), close_blocks=args.close_blocks)
+    if not args.yes:
+        print("This check pays real ZEC from both wallets:\n" + plan.describe())
+        print("\nRun again with --yes to start.")
+        return 1
+    organizer = _zecd(args)
+    donor = Zecd(args.donor_url, args.zecd_user,
+                 _read_password(args.donor_password, args.donor_password_file)
+                 or _read_password(args.zecd_password, args.zecd_password_file))
+    check = LiveCheck(args.site, args.slug, organizer, args.organizer_wallet, donor, args.donor_wallet,
+                      plan, log=lambda m: print(m, flush=True))
+    try:
+        result = check.run(save_fixture=args.save_fixture)
+    except E2EError as exc:
+        print(f"FAILED: {exc}", file=sys.stderr)
+        print(json.dumps(check.txids, indent=1), file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=1))
+    return 0 if result["ok"] else 3
+
+
+def cmd_fakezecd(args) -> int:
+    import time
+
+    from .demo import seed
+    from .fakechain import FakeChain
+    from .fakezecd import FakeZecd, FakeZecdServer
+    from .store import Store
+
+    chain = FakeChain(start_height=3_700_000)
+    rpc = FakeZecd(chain, default_wallet=None)
+    if args.demo_db:
+        seed(chain, Store(args.demo_db))
+    for name in args.organizer or []:
+        wallet, _, campaign = name.partition("=")
+        rpc.add_organizer(wallet, campaign)
+    for name in args.donor or []:
+        print(f"donor wallet {name}: address {rpc.add_donor(name, p.parse_zec(args.donor_balance))}")
+    srv = FakeZecdServer(rpc, args.host, args.port, args.zecd_user, args.password)
+    srv.start()
+    chain.start_miner(args.block_seconds)
+    print(f"fake zecd on {srv.url} (user {args.zecd_user}), a block every {args.block_seconds:g} s", flush=True)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        srv.stop()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="adal", description="Honest fundraising on Zcash")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -247,6 +305,33 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--goal")
     c.add_argument("--deadline")
     c.set_defaults(fn=cmd_campaign_add)
+
+    e = sub.add_parser("e2e", help="live end-to-end check with real wallets (spends tiny amounts)")
+    _add_zecd_args(e)
+    e.add_argument("--site", required=True, help="Adal site, e.g. http://127.0.0.1:8000")
+    e.add_argument("--slug", required=True)
+    e.add_argument("--organizer-wallet", default=None, help="campaign spending wallet on --zecd-url")
+    e.add_argument("--donor-url", required=True, help="zecd holding the donor's spending wallet")
+    e.add_argument("--donor-wallet", default=None)
+    e.add_argument("--donor-password", default=None)
+    e.add_argument("--donor-password-file", default=None)
+    e.add_argument("--donation", default="0.002", help="donation in ZEC (default 0.002)")
+    e.add_argument("--close-blocks", type=int, default=24, help="how long the test vote stays open")
+    e.add_argument("--save-fixture", help="write the raw history and state to this JSON file")
+    e.add_argument("--yes", action="store_true", help="really send the transactions")
+    e.set_defaults(fn=cmd_e2e)
+
+    f = sub.add_parser("fakezecd", help="zecd-compatible RPC on a simulated chain (development)")
+    f.add_argument("--host", default="127.0.0.1")
+    f.add_argument("--port", type=int, default=18232)
+    f.add_argument("--zecd-user", default="zec")
+    f.add_argument("--password", default="pw")
+    f.add_argument("--block-seconds", type=float, default=4.0)
+    f.add_argument("--demo-db", help="also seed the demo campaigns into this Adal database")
+    f.add_argument("--organizer", action="append", help="spending wallet for a campaign: NAME=c-<cid>")
+    f.add_argument("--donor", action="append", help="donor spending wallet name")
+    f.add_argument("--donor-balance", default="1")
+    f.set_defaults(fn=cmd_fakezecd)
 
     args = ap.parse_args(argv)
     return args.fn(args) or 0
