@@ -2,11 +2,12 @@
 <html lang="{{ lang }}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12151d" media="(prefers-color-scheme: dark)">
 <title>{% block title %}Adal{% endblock %} · Adal</title>
 <meta name="description" content="{{ t.hero_sub }}">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/static/fonts/pt-serif-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 {% block head %}{% endblock %}
 <script src="/static/adal.js?v={{ asset_v }}" defer></script>

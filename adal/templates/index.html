@@ -1,29 +1,48 @@
 {% extends "base.html" %}
 {% block title %}{{ t.hero_title }}{% endblock %}
 {% block content %}
-{% from "_macros.html" import books with context %}
+{% from "_macros.html" import books, icon with context %}
 <section class="hero">
   <div class="hero-row">
-    <div>
-      <h1>{{ t.hero_title }}</h1>
-      <p class="lead">{{ t.hero_sub }}</p>
+    <div class="hero-text">
+      <h1 class="rise">{{ t.hero_title }}</h1>
+      <p class="lead rise r1">{{ t.hero_sub }}</p>
+      <p class="hero-actions rise r2"><a class="btn" href="#campaigns">{{ t.hero_cta }}</a><a class="btn btn-ghost" href="/how">{{ t.nav_how }}</a></p>
     </div>
     {% for c, st, err in cards if st and st.is_verified(c.slug) %}{% if loop.first %}
-    <figure class="specimen">
+    <figure class="specimen rise r3">
       <p class="specimen-title"><a href="/c/{{ c.slug }}">{{ c.title }}</a></p>
       {{ books(st) }}
     </figure>
     {% endif %}{% endfor %}
   </div>
-  <ol class="steps" role="list">
-    <li class="step"><b>1</b><h3>{{ t.step1_t }}</h3><p>{{ t.step1_d }}</p></li>
-    <li class="step"><b>2</b><h3>{{ t.step2_t }}</h3><p>{{ t.step2_d }}</p></li>
-    <li class="step"><b>3</b><h3>{{ t.step3_t }}</h3><p>{{ t.step3_d }}</p></li>
-  </ol>
-  <p class="why">{{ t.why_kz }}</p>
 </section>
 
-<section id="campaigns">
+<section class="band" aria-labelledby="flow-h">
+  <h2 id="flow-h">{{ t.flow_title }}</h2>
+  <ol class="flow" role="list">
+  {% for pic in ('qr', 'wallet', 'note', 'check') %}
+    <li class="flow-step">
+      <span class="flow-pic">{{ icon(pic) }}</span>
+      <h3>{{ t['flow%d_t' % loop.index] }}</h3>
+      <p>{{ t['flow%d_d' % loop.index] }}</p>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+
+<section class="band" aria-labelledby="stats-h">
+  <h2 id="stats-h">{{ t.stats_title }}</h2>
+  <ul class="stats" role="list">
+  {% for n in (1, 2, 3) %}
+    <li class="stat"><b>{{ t['stat%d_n' % n] }}</b><span>{{ t['stat%d_t' % n] }}</span></li>
+  {% endfor %}
+  </ul>
+  <p class="stat-src">{{ t.stat_src }}</p>
+  <p class="law">{{ t.law_line }}</p>
+</section>
+
+<section class="band" id="campaigns">
   <h2>{{ t.campaigns_title }}</h2>
   {% if not cards %}<p class="muted">{{ t.no_campaigns }}</p>{% endif %}
   <ul class="entries">

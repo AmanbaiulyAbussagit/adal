@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ t.how_title }}{% endblock %}
 {% block content %}
-<article class="prose">
+<article class="prose how">
 {% if lang == 'en' %}
 <h1>How Adal works</h1>
 <p class="lead">Adal is a fundraising page that stores nothing that matters. Every number comes from the Zcash chain, read with the campaign wallet's Unified Full Viewing Key (UFVK).</p>
 
+<section class="how-part">
 <h2>Roles</h2>
 <ul>
   <li><b>Organizer</b> creates a separate wallet, publishes its UFVK, spends from their own wallet and explains each payment in its memo.</li>
@@ -13,6 +14,8 @@
   <li><b>Observer</b> is anyone. They see income, spending and votes, and can recompute everything without Adal.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>What the Zcash network enforces</h2>
 <ul>
   <li>A shielded payment hides the sender, even from the recipient.</li>
@@ -21,6 +24,8 @@
   <li>History cannot be rewritten after it is in a block.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>What Adal checks (and anyone can re-check)</h2>
 <ul>
   <li>Income, spending and fees add up to the wallet balance. Money that leaves without a readable record (a payment built without the outgoing viewing key) shows up as a <b>hidden outflow</b>.</li>
@@ -29,6 +34,8 @@
   <li>"Organizer" messages sent into the wallet from outside are ignored.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>What you still have to trust</h2>
 <ul>
   <li>That the money bought what the memo says. The chain proves the payment, not the goods. A receipt hash in the memo lets the organizer prove a document later.</li>
@@ -38,6 +45,8 @@
   <li>This server could show a wrong page. That is why the check below needs nothing from us.</li>
 </ul>
 
+</section>
+<section class="how-part wide">
 <h2>What is public and what stays private</h2>
 <table>
   <tr><th>Data</th><th>Who can see it</th></tr>
@@ -50,6 +59,8 @@
 </table>
 <p class="small muted">Amounts and times can still be correlated: a donation of an unusual amount right after an exchange withdrawal can point to a person. Round amounts help.</p>
 
+</section>
+<section class="how-part wide">
 <h2 id="verify">Verify without this server</h2>
 <ol>
   <li>Install <a href="https://zecd.org">zecd</a> (a single static binary).</li>
@@ -58,12 +69,15 @@
   <li>Or import the UFVK as "view only" into a wallet such as Zingo or YWallet and compare payments and memos by hand.</li>
 </ol>
 
+</section>
+<section class="how-part wide">
 <h2>The protocol</h2>
 <p>All messages are one-line ZIP 302 text memos (the specification is in <code>docs/protocol.md</code>):</p>
 {% elif lang == 'kk' %}
 <h1>Adal қалай жұмыс істейді</h1>
 <p class="lead">Adal — маңызды ештеңені өзі сақтамайтын жинақ беті. Барлық сандар Zcash блокчейнінен жинақ әмиянының қарау кілті (UFVK) арқылы алынады.</p>
 
+<section class="how-part">
 <h2>Кім қатысады</h2>
 <ul>
   <li><b>Ұйымдастырушы</b> бөлек әмиян ашады, оның UFVK кілтін жариялайды, ақшаны өз әмиянынан жұмсайды және әр төлемді мемода түсіндіреді.</li>
@@ -71,6 +85,8 @@
   <li><b>Бақылаушы</b> — кез келген адам. Ол түсімдерді, шығындарды және дауыстарды көреді, бәрін Adal-сыз қайта есептей алады.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>Zcash желісі нені кепілдейді</h2>
 <ul>
   <li>Shielded төлем жіберушіні жасырады, тіпті алушыдан да.</li>
@@ -79,6 +95,8 @@
   <li>Блокқа түскен тарихты қайта жазу мүмкін емес.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>Adal нені тексереді (және есепті қайталаған кез келген адам)</h2>
 <ul>
   <li>Түсімдер, шығындар мен комиссиялар баланспен сәйкес келеді. Оқылатын жазбасыз кеткен ақша (шығыс кілтінсіз, OVK-сыз жіберілген төлем) <b>жасырын шығын</b> ретінде көрінеді.</li>
@@ -87,6 +105,8 @@
   <li>Әмиянға сырттан жіберілген «ұйымдастырушы атынан» хабарламалар еленбейді.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>Сенімге не қалады</h2>
 <ul>
   <li>Ақшаға мемода жазылған нәрсе сатып алынғаны. Блокчейн төлемді дәлелдейді, тауарды емес. Мемодағы чек хеші құжатты кейін көрсетуге мүмкіндік береді.</li>
@@ -96,6 +116,8 @@
   <li>Бұл сервер қате бет көрсетуі мүмкін. Сондықтан төмендегі тексеру бізден ештеңе талап етпейді.</li>
 </ul>
 
+</section>
+<section class="how-part wide">
 <h2>Не көрінеді, не жасырын</h2>
 <table>
   <tr><th>Деректер</th><th>Кім көреді</th></tr>
@@ -108,6 +130,8 @@
 </table>
 <p class="small muted">Сома мен уақытты бәрібір салыстыруға болады: биржадан ақша шығарғаннан кейін бірден жасалған ерекше сомадағы жарна адамды көрсетуі мүмкін. Дөңгелек сомалар көмектеседі.</p>
 
+</section>
+<section class="how-part wide">
 <h2 id="verify">Біздің серверсіз тексеру</h2>
 <ol>
   <li><a href="https://zecd.org">zecd</a> орнатыңыз (бір статикалық файл).</li>
@@ -116,12 +140,15 @@
   <li>Немесе UFVK кілтін Zingo не YWallet сияқты әмиянға «тек қарау» режимінде импорттап, төлемдер мен мемоны қолмен салыстырыңыз.</li>
 </ol>
 
+</section>
+<section class="how-part wide">
 <h2>Хаттама</h2>
 <p>Барлық хабарламалар — бір жолдық ZIP 302 мәтіндік мемолары (сипаттамасы <code>docs/protocol.md</code> файлында):</p>
 {% else %}
 <h1>Как работает Adal</h1>
 <p class="lead">Adal — страница сбора, которая сама не хранит ничего важного. Все цифры берутся из блокчейна Zcash по ключу просмотра (UFVK) кошелька сбора.</p>
 
+<section class="how-part">
 <h2>Кто участвует</h2>
 <ul>
   <li><b>Организатор</b> заводит отдельный кошелёк, публикует его UFVK, тратит деньги своим кошельком и поясняет каждый платёж в мемо.</li>
@@ -129,6 +156,8 @@
   <li><b>Наблюдатель</b> — кто угодно. Видит поступления, траты и голоса и может всё пересчитать без Adal.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>Что гарантирует сеть Zcash</h2>
 <ul>
   <li>Shielded-платёж скрывает отправителя, даже от получателя.</li>
@@ -137,6 +166,8 @@
   <li>Историю нельзя переписать после того, как она попала в блок.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>Что проверяет Adal (и любой, кто повторит расчёт)</h2>
 <ul>
   <li>Поступления, расходы и комиссии сходятся с балансом. Деньги, ушедшие без читаемой записи (платёж без ключа исходящих OVK), видны как <b>скрытый расход</b>.</li>
@@ -145,6 +176,8 @@
   <li>Сообщения «от организатора», присланные в кошелёк извне, игнорируются.</li>
 </ul>
 
+</section>
+<section class="how-part">
 <h2>Что остаётся на доверии</h2>
 <ul>
   <li>Что на деньги купили то, что написано в мемо. Блокчейн доказывает платёж, но не товар. Хеш чека в мемо позволяет позже предъявить документ.</li>
@@ -154,6 +187,8 @@
   <li>Этот сервер может показать неверную страницу. Поэтому проверка ниже не требует ничего от нас.</li>
 </ul>
 
+</section>
+<section class="how-part wide">
 <h2>Что видно и что скрыто</h2>
 <table>
   <tr><th>Данные</th><th>Кто видит</th></tr>
@@ -166,6 +201,8 @@
 </table>
 <p class="small muted">Суммы и время всё же можно сопоставить: необычная сумма сразу после вывода с биржи может указать на человека. Круглые суммы помогают.</p>
 
+</section>
+<section class="how-part wide">
 <h2 id="verify">Проверить без нашего сервера</h2>
 <ol>
   <li>Установите <a href="https://zecd.org">zecd</a> (один статический файл).</li>
@@ -174,6 +211,8 @@
   <li>Или импортируйте UFVK в кошелёк вроде Zingo или YWallet в режиме «только просмотр» и сравните платежи и мемо вручную.</li>
 </ol>
 
+</section>
+<section class="how-part wide">
 <h2>Протокол</h2>
 <p>Все сообщения — однострочные текстовые мемо ZIP 302 (спецификация в <code>docs/protocol.md</code>):</p>
 {% endif %}
@@ -187,5 +226,6 @@
   <tr><td>donor</td><td><code>ADAL1 D &lt;pk&gt; [message]</code></td><td>donation</td></tr>
   <tr><td>donor</td><td><code>ADAL1 V &lt;pid&gt; &lt;choice&gt; &lt;seq&gt; &lt;pk&gt; &lt;sig&gt;</code></td><td>signed vote</td></tr>
 </table>
+</section>
 </article>
 {% endblock %}

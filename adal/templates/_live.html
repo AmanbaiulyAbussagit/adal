@@ -78,7 +78,7 @@
 </section>
 
 <section class="tab panel" data-panel="spends">
-  {% if st.spends %}<p class="legend">{{ t.j_legend }}</p>{% endif %}
+  {% if st.spends %}<p class="legend"><span class="j-key chain">{{ t.j_key_chain }}</span><span class="j-key org">{{ t.j_key_org }}</span></p>{% endif %}
   <ul class="list">
   {% for s in st.spends %}
     <li class="item{{ ' bad' if s.explained is false }}{{ ' pending' if s.pending }}">
@@ -105,7 +105,7 @@
 </section>
 
 <section class="tab panel" data-panel="donations">
-  {% if st.donations %}<p class="legend">{{ t.j_legend }}</p>{% endif %}
+  {% if st.donations %}<p class="legend"><span class="j-key chain">{{ t.j_key_chain }}</span><span class="j-key org">{{ t.j_key_org }}</span></p>{% endif %}
   <ul class="list">
   {% for d in st.donations %}
     <li class="item{{ ' pending' if d.pending }}"{% if d.pk %} data-pk="{{ d.pk }}" data-txid="{{ d.txid }}" data-zat="{{ d.zat }}"{% if not d.pending %} data-mined="1"{% endif %}{% endif %}>

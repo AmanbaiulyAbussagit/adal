@@ -9,6 +9,31 @@
   document.documentElement.classList.add("js");
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+  // -- what scrolls into view fades in -------------------------------------------------------
+  // Only blocks that start below the first screen are hidden, so nothing flickers on load, and nothing
+  // is hidden without JS. With "reduce motion" on, the stylesheet keeps it to a fade without movement.
+  (function reveal() {
+    if (!("IntersectionObserver" in window)) return;
+    const sel = "main .band > h2, .flow-step, .stat, .stat-src, .law, .entries > li, .prose > :not(h1), .description, #live, .donate, .org-grid > *, table.sheet";
+    const below = $$(sel).filter((el) => el.getBoundingClientRect().top > innerHeight * 0.92);
+    if (!below.length) return;
+    const io = new IntersectionObserver((entries) => {
+      let n = 0;
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return;
+        const el = en.target;
+        el.style.transitionDelay = n++ * 90 + "ms"; // siblings arriving together come in one after another
+        el.classList.add("in");
+        el.addEventListener("transitionend", () => (el.style.transitionDelay = ""), { once: true });
+        io.unobserve(el);
+      });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.06 });
+    below.forEach((el) => {
+      el.classList.add("reveal");
+      io.observe(el);
+    });
+  })();
   const SEQ_EPOCH = 1767225600; // 2026-01-01T00:00:00Z: vote sequence numbers count seconds from here
 
   // -- base64url --------------------------------------------------------------
@@ -252,6 +277,10 @@
 
   const live = $("#live");
   if (live) {
+    // The blocks of the live view as the server sent them, before any script touched them. A refresh
+    // replaces only the blocks whose markup changed: a new block number does not rebuild the lists.
+    let lastParts = Array.from(live.children, (n) => n.outerHTML);
+    let lastHtml = null;
     applyTabs();
     markMine();
     const every = parseInt(live.dataset.every || "10000", 10);
@@ -262,11 +291,26 @@
       try {
         const r = await fetch(live.dataset.src, { cache: "no-store" });
         if (r.ok) {
+          const html = await r.text();
+          if (html === lastHtml) return; // nothing new on chain
+          lastHtml = html;
+          const tpl = document.createElement("template");
+          tpl.innerHTML = html;
+          const fresh = Array.from(tpl.content.children);
+          const freshParts = fresh.map((n) => n.outerHTML);
           // Keep the journeys the reader opened, and keyboard focus on the row it was on.
           const open = $$("details[open][data-journey]", live).map((d) => d.dataset.journey);
           const focused = document.activeElement && document.activeElement.closest("[data-journey]");
           const focusKey = focused && live.contains(focused) ? focused.dataset.journey : null;
-          live.innerHTML = await r.text();
+          const current = Array.from(live.children);
+          if (current.length === fresh.length && lastParts.length === fresh.length) {
+            fresh.forEach((node, i) => {
+              if (freshParts[i] !== lastParts[i]) current[i].replaceWith(node);
+            });
+          } else {
+            live.replaceChildren(...fresh);
+          }
+          lastParts = freshParts;
           const find = (k) => live.querySelector('details[data-journey="' + CSS.escape(k) + '"]');
           open.forEach((k) => {
             const d = find(k);

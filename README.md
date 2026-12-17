@@ -43,8 +43,7 @@ pay from any Zcash wallet with a QR code; the page, the report and every vote ar
 on 16–18 December 2026, before the event opened, and is extended during Build Weekend; the commit history
 shows the timeline. Most of the code was written with an AI coding assistant (Claude Code) directed and
 reviewed by the team. Reused: [zecd](https://zecd.org) (wallet server, MIT/Apache-2.0, not vendored),
-FastAPI, Jinja2, `cryptography`, `qrcode` (see `requirements.txt`), and the PT Serif typeface by ParaType
-(SIL Open Font License, subset in `adal/static/fonts/`). The protocol builds on the
+FastAPI, Jinja2, `cryptography`, `qrcode` (see `requirements.txt`). The protocol builds on the
 [Applied Zcash](https://appliedzcash.com) patterns "watch-only keys", "payment links", "wallet-native orders"
 and "verified address".
 

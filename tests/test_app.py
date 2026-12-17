@@ -311,6 +311,6 @@ def test_fund_journey_separates_chain_facts_from_the_organizers_word(env):
     assert 'class="j-step bad org"' in spend and "No explanation published" in spend
     # A donation's path uses only what the chain shows.
     donations = html[html.index('data-panel="donations"'):html.index('data-panel="news"')]
-    assert "Sent to the campaign wallet" in donations and " org\"" not in donations
+    assert "Sent to the campaign wallet" in donations and not re.search(r'class="j-step \w+ org"', donations)
     honest = client.get(f"/c/{SLUG}/live?lang=en").text
     assert "Receipt fingerprint published" in honest and "Explanation published later, in block" in honest
