@@ -353,6 +353,43 @@ def create_app(
                           feed_url=str(request.url), t=Texts(lang_of(request)))
         return Response(xml, media_type="application/atom+xml; charset=utf-8")
 
+    def check_proof(token: str) -> tuple[str, Campaign | None, Any]:
+        """Status of a donor's proof: ok, pending, not_found, bad_sig, unknown_campaign, bad, node_down."""
+        try:
+            proof = p.parse_proof(token)
+        except p.ProtocolError:
+            return "bad", None, None
+        c = store.by_cid(proof.cid)
+        if c is None:
+            return "unknown_campaign", None, None
+        if not p.verify_proof(proof):
+            return "bad_sig", c, None
+        st, _ = load_state(c)
+        if st is None:
+            return "node_down", c, None
+        pk = p.b64url_encode(proof.pk)
+        for d in st.donations:
+            if d.txid == proof.txid and d.pk == pk and d.zat == proof.zat:
+                return ("pending" if d.pending else "ok"), c, d
+        return "not_found", c, None
+
+    @app.get("/proof", response_class=HTMLResponse)
+    def proof_page(request: Request, t: str = ""):
+        status, c, d = check_proof(t) if t.strip() else (None, None, None)
+        return render(request, "proof.html", token=t.strip(), outcome=status, c=c, d=d)
+
+    @app.get("/api/proof")
+    def proof_api(t: str = ""):
+        status, c, d = check_proof(t)
+        return {
+            "status": status,
+            "campaign": c.slug if c else None,
+            "txid": d.txid if d else None,
+            "zat": d.zat if d else None,
+            "height": d.height if d else None,
+            "time": d.time if d else None,
+        }
+
     @app.post("/api/c/{slug}/request")
     def payment_request(slug: str, body: PaymentRequestIn, request: Request):
         """Build a donor payment request with the server-side protocol code.

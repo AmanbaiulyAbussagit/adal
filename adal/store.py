@@ -94,6 +94,9 @@ class Store:
             r = self._db.execute("SELECT * FROM campaigns WHERE ufvk = ?", (ufvk,)).fetchone()
         return Campaign(**dict(r)) if r else None
 
+    def by_cid(self, cid: str) -> Campaign | None:
+        return next((c for c in self.all() if c.cid == cid), None)
+
     def all(self) -> list[Campaign]:
         with self._lock:
             rows = self._db.execute("SELECT * FROM campaigns ORDER BY created_at DESC").fetchall()

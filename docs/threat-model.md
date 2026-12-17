@@ -40,6 +40,7 @@ what stops them, and what does not.
 | Send a memo that looks like a proposal, claim or spend note | Ignored and counted as "spoofed": only authored transactions carry organizer messages. |
 | Forge or alter a vote | Fails signature verification; not counted. The server also refuses to build a request for a vote that does not verify. |
 | Replay someone's old vote | The newest `seq` of each key wins; a replayed older vote changes nothing. |
+| Claim someone else's donation with a fake proof of donation | Fails: the proof must be signed by the donor key named in that donation's memo, and it binds the campaign, transaction and amount. |
 | Replay a vote from another campaign | The signature covers the campaign ID; it fails here. |
 | Split one donation into many keys | No gain: weight is linear in money. |
 | Inject HTML or script through a memo | All memo text is escaped by the template engine; a strict Content-Security-Policy forbids inline scripts. Tested. |

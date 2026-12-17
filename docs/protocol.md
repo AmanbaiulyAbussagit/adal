@@ -107,7 +107,22 @@ are never zero, because some wallets refuse zero.
 Weights are linear in money on purpose. Square-root weighting would reward splitting one
 donation over many keys, and donor keys are free to create.
 
-## 5. Test vectors
+## 5. Donation proofs (selective disclosure)
+
+A donor can show one person, and nobody else, that a donation was theirs. The browser signs with the
+donor key:
+
+```
+ADAL1 PROOF <cid> <txid> <zat>
+```
+
+and hands out the token `adalproof1.<cid>.<txid>.<zat>.<pk>.<sig>` (base64url key and signature). A
+verifier checks the signature and that the campaign's history holds a mined donation in `txid` of `zat`
+zatoshis tagged with `pk` (`/proof` page, `/api/proof?t=...`). The proof binds the campaign, the
+transaction and the amount, so it cannot be moved to another donation. It reveals no name and no wallet,
+but it links every donation and vote made with the same key in that campaign.
+
+## 6. Test vectors
 
 Ed25519 seed `000102…1f` (bytes 0 to 31), UFVK string `uview1example`:
 

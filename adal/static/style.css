@@ -201,3 +201,7 @@ col.w32 { width: 32%; }
   .mobile-donate { display: block; position: sticky; bottom: 12px; z-index: 4; margin: 12px 0; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
 }
 @media print { .mobile-donate { display: none !important; } }
+
+.alert.ok { background: var(--ok-bg); color: var(--ok); }
+
+main > section.card:first-child { margin-top: 24px; }

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ t.proof_check_title }}{% endblock %}
+{% block content %}
+<section class="card stack form-wide">
+  <h1>{{ t.proof_check_title }}</h1>
+  <form method="get" action="/proof" class="stack">
+    <label>{{ t.proof_paste }}
+      <textarea name="t" rows="4" required spellcheck="false">{{ token }}</textarea>
+    </label>
+    <button class="btn" type="submit">{{ t.proof_check_btn }}</button>
+  </form>
+  {% if outcome == 'ok' %}
+    <div class="alert ok"><b>✓ {{ t.proof_ok }}</b><br>
+      {{ t.f('proof_ok_d', x=(d.zat|zec), c=c.title, d=(d.time|dt), h=d.height) }}
+      {% if d.kind == 'vote' %} ({{ t.vote_payment }}){% endif %}</div>
+    <p><a href="/c/{{ c.slug }}">{{ c.title }}</a> · tx <code>{{ d.txid }}</code></p>
+  {% elif outcome %}
+    <div class="alert {{ 'warn' if outcome in ('pending', 'node_down') else 'bad' }}">{{ t['proof_' ~ outcome] }}</div>
+  {% endif %}
+  <p class="small muted">{{ t.proof_privacy }}</p>
+</section>
+{% endblock %}

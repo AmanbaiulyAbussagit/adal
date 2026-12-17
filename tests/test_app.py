@@ -244,3 +244,34 @@ def test_closed_registration_hides_and_refuses_new_campaigns():
     assert client.get("/new").status_code == 403
     r = client.post("/new", data={"title": "x", "ufvk": "uviewdemo1closed", "birthday": "3699990"})
     assert r.status_code == 403 and len(store.all()) == 2
+
+
+def test_donation_proof_page(env):
+    from adal.demo import _key
+
+    chain, store, client = env
+    c = campaign(store)
+    sk = _key(1)  # demo donor #1 gave 0.5 ZEC with a tagged memo
+    st = client.get(f"/api/c/{SLUG}").json()["state"]
+    pk = p.b64url_encode(sk.public_key().public_bytes_raw())
+    d = next(x for x in st["donations"] if x["pk"] == pk and x["kind"] == "donation")
+    good = p.make_proof(sk, c.cid, d["txid"], d["zat"])
+    r = client.get("/proof", params={"t": good})
+    assert r.status_code == 200 and "alert ok" in r.text and d["txid"] in r.text
+    assert client.get("/api/proof", params={"t": good}).json()["status"] == "ok"
+    # Someone else's key cannot claim this donation; a changed amount breaks the signature.
+    thief = p.make_proof(Ed25519PrivateKey.generate(), c.cid, d["txid"], d["zat"])
+    assert client.get("/api/proof", params={"t": thief}).json()["status"] == "not_found"
+    parts = good.split(".")
+    parts[3] = str(d["zat"] + 1)
+    assert client.get("/api/proof", params={"t": ".".join(parts)}).json()["status"] == "bad_sig"
+    assert client.get("/api/proof", params={"t": "hello"}).json()["status"] == "bad"
+    other = p.make_proof(sk, "0123456789abcdef", d["txid"], d["zat"])
+    assert client.get("/api/proof", params={"t": other}).json()["status"] == "unknown_campaign"
+    # A fresh donation is pending until mined.
+    txid = chain.receive(c.wallet, 777, p.memo_donation(sk.public_key().public_bytes_raw(), ""))
+    pending = p.make_proof(sk, c.cid, txid, 777)
+    assert client.get("/api/proof", params={"t": pending}).json()["status"] == "pending"
+    chain.mine()
+    assert client.get("/api/proof", params={"t": pending}).json()["status"] == "ok"
+    assert client.get("/proof").status_code == 200  # empty form

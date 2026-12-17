@@ -290,6 +290,61 @@ def verify_vote(cid: str, vote: Vote) -> bool:
         return False
 
 
+# ---------------------------------------------------------------------------
+# Donation proofs: selective disclosure by the donor
+# ---------------------------------------------------------------------------
+
+PROOF_PREFIX = "adalproof1"
+_CID_RE = re.compile(r"^[0-9a-f]{16}$")
+_TXID_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True)
+class Proof:
+    """A donor shows one person that their donor key made a given donation."""
+
+    cid: str
+    txid: str
+    zat: int
+    pk: bytes
+    sig: bytes
+
+
+def proof_message(cid: str, txid: str, zat: int) -> bytes:
+    return f"{PREFIX} PROOF {cid} {txid} {zat}".encode("ascii")
+
+
+def make_proof(sk: Ed25519PrivateKey, cid: str, txid: str, zat: int) -> str:
+    pk = sk.public_key().public_bytes_raw()
+    sig = sk.sign(proof_message(cid, txid, zat))
+    return ".".join([PROOF_PREFIX, cid, txid, str(zat), b64url_encode(pk), b64url_encode(sig)])
+
+
+def parse_proof(token: str) -> Proof:
+    parts = token.strip().split(".")
+    if len(parts) != 6 or parts[0] != PROOF_PREFIX:
+        raise ProtocolError("not an Adal donation proof")
+    _, cid, txid, zat, pk, sig = parts
+    if not _CID_RE.match(cid) or not _TXID_RE.match(txid) or not zat.isdigit() or zat.startswith("0"):
+        raise ProtocolError("malformed proof")
+    amount = int(zat)
+    if not 0 < amount <= MAX_MONEY_ZAT:
+        raise ProtocolError("malformed proof")
+    pk_bytes = _pk(pk)
+    sig_bytes = b64url_decode(sig)
+    if len(sig_bytes) != 64:
+        raise ProtocolError("malformed proof")
+    return Proof(cid, txid, amount, pk_bytes, sig_bytes)
+
+
+def verify_proof(proof: Proof) -> bool:
+    try:
+        Ed25519PublicKey.from_public_bytes(proof.pk).verify(proof.sig, proof_message(proof.cid, proof.txid, proof.zat))
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
 def _validate_proposal(pid: int, close_height: int, question: str, options: list[str]) -> None:
     if not (1 <= pid <= 999_999_999):
         raise ProtocolError("bad proposal id")

@@ -199,6 +199,31 @@
       el.classList.toggle("mine", mine);
       const label = $(".mine-label", el);
       if (label) label.hidden = !mine;
+      const proof = $(".proof-btn", el);
+      if (proof) proof.hidden = !(mine && el.dataset.mined);
+    });
+  }
+
+  // -- donation proof: the donor signs "this donation was mine" for one person -------------
+  const proofDialog = $("#proof-dialog");
+  if (proofDialog && donate) {
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest('[data-action="proof"]');
+      if (!btn) return;
+      const item = btn.closest("[data-pk]");
+      const cid = donate.dataset.cid;
+      try {
+        const key = await donorKey(cid, false);
+        if (!key) return;
+        const msg = new TextEncoder().encode(["ADAL1", "PROOF", cid, item.dataset.txid, item.dataset.zat].join(" "));
+        const sig = b64url(await crypto.subtle.sign({ name: "Ed25519" }, key.priv, msg));
+        const token = ["adalproof1", cid, item.dataset.txid, item.dataset.zat, key.pk, sig].join(".");
+        $(".proof-token", proofDialog).textContent = token;
+        $(".proof-link", proofDialog).href = "/proof?t=" + encodeURIComponent(token);
+        proofDialog.showModal();
+      } catch (err) {
+        fail(donate, err);
+      }
     });
   }
 

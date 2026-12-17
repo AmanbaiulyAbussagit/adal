@@ -56,6 +56,17 @@
   </aside>
 </div>
 
+<dialog id="proof-dialog" class="card">
+  <form method="dialog" class="dialog-close"><button class="link" aria-label="close">✕</button></form>
+  <h2>{{ t.proof_title }}</h2>
+  <p class="small">{{ t.proof_d }}</p>
+  <dl class="copy-list">
+    <dd><code class="proof-token"></code> <button class="link" type="button" data-copy=".proof-token">{{ t.copy }}</button></dd>
+  </dl>
+  <p><a class="btn btn-ghost proof-link" href="/proof">{{ t.proof_open }}</a></p>
+  <p class="small muted">{{ t.proof_privacy }}</p>
+</dialog>
+
 <dialog id="vote-dialog" class="card">
   <form method="dialog" class="dialog-close"><button class="link" aria-label="close">✕</button></form>
   <h2>{{ t.vote_title }}</h2>

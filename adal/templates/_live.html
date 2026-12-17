@@ -101,10 +101,11 @@
 <section class="card tab" data-panel="donations">
   <ul class="list">
   {% for d in st.donations %}
-    <li class="item{{ ' pending' if d.pending }}"{% if d.pk %} data-pk="{{ d.pk }}"{% endif %}>
+    <li class="item{{ ' pending' if d.pending }}"{% if d.pk %} data-pk="{{ d.pk }}" data-txid="{{ d.txid }}" data-zat="{{ d.zat }}"{% if not d.pending %} data-mined="1"{% endif %}{% endif %}>
       <div class="item-main"><b>+{{ d.zat|zec }} ZEC</b> <span class="muted">{{ kzt(d.zat) }}</span>
         {% if d.kind == 'vote' %}<span class="badge">{{ t.vote_payment }}</span>{% endif %}
         <span class="badge ok mine-label" hidden>{{ t.your_donation }}</span>
+        <button class="link proof-btn" type="button" data-action="proof" hidden>{{ t.proof_btn }}</button>
       </div>
       {% if d.message %}<p>«{{ d.message }}»</p>{% endif %}
       <p class="small muted">{% if d.fp %}{{ t.donor }} #{{ d.fp }}{% else %}{{ t.anon_donor }}{% endif %}

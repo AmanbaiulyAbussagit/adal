@@ -19,6 +19,8 @@ pay from any Zcash wallet with a QR code; the page, the report and every vote ar
   donor key gave, newest vote per key wins.
 - **The report writes itself**: a printable report and a CSV ledger that balances to the last zatoshi
   (income − spends − fees = balance), plus an RSS feed for the organizer's Telegram channel.
+- **Donors can prove a gift selectively**: a signed "proof of donation" shows one person (an accountant,
+  an employer) that a donation was theirs; everyone else still sees an anonymous donor.
 - **Don't trust us**: `adal verify --compare` recomputes everything from your own node and prints MATCH or
   MISMATCH. `adal e2e` runs the whole scenario with two real wallets against a live site.
 

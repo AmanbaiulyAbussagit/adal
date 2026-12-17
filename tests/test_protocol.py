@@ -138,3 +138,19 @@ def test_documented_vectors():
     assert p.sign_vote(SK, cid, 1, 2, 1) == (
         "ADAL1 V 1 2 1 A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg "
         "wH8l_x6AiEMwCilYG81DE8bnl3FoTEohx6T2wTw35Q5_71WAM3dhX3QSC8mJbjWdTtP0WYPOoXidIAdjYXKzBw")
+
+
+def test_donation_proof_roundtrip_and_tampering():
+    cid, txid = "900bdb46d1afc22f", "ab" * 32
+    token = p.make_proof(SK, cid, txid, 5_000_000)
+    proof = p.parse_proof(token)
+    assert proof.pk == PK and proof.zat == 5_000_000 and p.verify_proof(proof)
+    parts = token.split(".")
+    for i, bad in [(3, "5000001"), (2, "cd" * 32), (1, "0" * 16)]:
+        forged = parts.copy()
+        forged[i] = bad
+        assert not p.verify_proof(p.parse_proof(".".join(forged)))
+    for junk in ["", "adalproof1", "adalproof1.x.y.z.w.v", token.replace("adalproof1", "adalproof2"),
+                 ".".join(parts[:3] + ["0"] + parts[4:]), ".".join(parts[:3] + ["-5"] + parts[4:])]:
+        with pytest.raises(p.ProtocolError):
+            p.parse_proof(junk)
