@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#00a3bd"/>
-  <g stroke="#ffc928" stroke-width="4" stroke-linecap="round">
-    <path d="M32 7v7M32 50v7M7 32h7M50 32h7M14.3 14.3l5 5M44.7 44.7l5 5M14.3 49.7l5-5M44.7 19.3l5-5"/>
+  <!-- A shanyrak, the crown of a yurt seen from inside: the roof a household gathers under. Its crossed
+       bars double as the ruled grid of an account book. -->
+  <circle cx="32" cy="32" r="31" fill="#2a3f9e"/>
+  <g fill="none" stroke="#f4b728" stroke-width="3.6" stroke-linecap="round">
+    <circle cx="32" cy="32" r="21"/>
+    <path d="M25 12.2Q21.5 32 25 51.8M39 12.2Q42.5 32 39 51.8M12.2 25Q32 21.5 51.8 25M12.2 39Q32 42.5 51.8 39"/>
   </g>
-  <circle cx="32" cy="32" r="12" fill="#ffc928"/>
-  <path d="M26 33.5l4.2 4.2L38.5 28" fill="none" stroke="#00a3bd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

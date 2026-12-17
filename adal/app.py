@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import threading
 import time
@@ -197,6 +198,9 @@ def create_app(
     env.filters["short"] = fmt_short
     env.filters["dt"] = fmt_time
     env.globals["percent"] = percent
+    # Changes with the stylesheet and script, so browsers never mix a new page with an old cached asset.
+    env.globals["asset_v"] = hashlib.sha256(b"".join(
+        (HERE / "static" / name).read_bytes() for name in ("style.css", "adal.js"))).hexdigest()[:10]
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

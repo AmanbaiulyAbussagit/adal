@@ -10,13 +10,14 @@
 {% block content %}
 <section class="campaign-head">
   <h1>{{ c.title }}</h1>
-  <p class="muted">{% if c.organizer %}{{ c.organizer }} · {% endif %}{% if c.deadline %}{{ t.until }} {{ c.deadline }} · {% endif %}<a href="/c/{{ c.slug }}/report">{{ t.report_link }}</a> · <a href="/c/{{ c.slug }}/organizer">{{ t.organizer_tools }}</a> · <a href="https://t.me/share/url?url={{ request.url|string|urlencode }}&text={{ c.title|urlencode }}" rel="noopener">{{ t.share }}</a></p>
+  {% if c.organizer or c.deadline %}<p class="head-meta">{% if c.organizer %}<span>{{ c.organizer }}</span>{% endif %}{% if c.deadline %}<span>{{ t.until }} {{ c.deadline }}</span>{% endif %}</p>{% endif %}
+  <p class="head-links"><a href="/c/{{ c.slug }}/report">{{ t.report_link }}</a> <a href="/c/{{ c.slug }}/organizer">{{ t.organizer_tools }}</a> <a href="https://t.me/share/url?url={{ request.url|string|urlencode }}&text={{ c.title|urlencode }}" rel="noopener">{{ t.share }}</a></p>
 </section>
 
 <div class="layout">
   <div class="main-col">
     {% if c.description %}
-    <section class="card description">
+    <section class="description">
       {% for para in c.description.split('\n') if para.strip() %}<p>{{ para }}</p>{% endfor %}
     </section>
     {% endif %}
@@ -27,7 +28,7 @@
   </div>
 
   <aside class="side-col">
-    <section class="card donate" id="donate" data-slug="{{ c.slug }}" data-cid="{{ c.cid }}" data-demo="{{ 1 if demo else 0 }}">
+    <section class="donate" id="donate" data-slug="{{ c.slug }}" data-cid="{{ c.cid }}" data-demo="{{ 1 if demo else 0 }}">
       <h2>{{ t.donate }}</h2>
       <form id="donate-form" class="stack">
         <label>{{ t.donate_amount }}
@@ -48,7 +49,7 @@
       </div>
       <p class="small muted">{{ t.key_note }}</p>
       <p class="small key-tools">
-        <button class="link" type="button" data-action="key-backup">{{ t.key_backup }}</button> ·
+        <button class="link" type="button" data-action="key-backup">{{ t.key_backup }}</button>
         <label class="link">{{ t.key_restore }}<input type="file" accept="application/json" data-action="key-restore" hidden></label>
         <span class="key-status" data-restored="{{ t.key_restored }}"></span>
       </p>
@@ -56,7 +57,7 @@
   </aside>
 </div>
 
-<dialog id="proof-dialog" class="card">
+<dialog id="proof-dialog">
   <form method="dialog" class="dialog-close"><button class="link" aria-label="close">✕</button></form>
   <h2>{{ t.proof_title }}</h2>
   <p class="small">{{ t.proof_d }}</p>
@@ -67,7 +68,7 @@
   <p class="small muted">{{ t.proof_privacy }}</p>
 </dialog>
 
-<dialog id="vote-dialog" class="card">
+<dialog id="vote-dialog">
   <form method="dialog" class="dialog-close"><button class="link" aria-label="close">✕</button></form>
   <h2>{{ t.vote_title }}</h2>
   <p class="vote-question"></p>

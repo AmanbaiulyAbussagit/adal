@@ -29,7 +29,7 @@ build-backend = "setuptools.build_meta"
 include = ["adal*"]
 
 [tool.setuptools.package-data]
-adal = ["templates/*.html", "static/*"]
+adal = ["templates/*.html", "static/*", "static/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

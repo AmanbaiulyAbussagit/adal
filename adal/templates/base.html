@@ -6,15 +6,16 @@
 <title>{% block title %}Adal{% endblock %} · Adal</title>
 <meta name="description" content="{{ t.hero_sub }}">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="preload" href="/static/fonts/pt-serif-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 {% block head %}{% endblock %}
-<script src="/static/adal.js" defer></script>
+<script src="/static/adal.js?v={{ asset_v }}" defer></script>
 </head>
 <body data-lang="{{ lang }}" data-copied="{{ t.copied }}">
 {% if demo %}<div class="demo-banner">{{ t.demo_badge }}</div>{% elif network == 'test' %}<div class="demo-banner">{{ t.testnet_badge }}</div>{% elif network == 'regtest' %}<div class="demo-banner">{{ t.regtest_badge }}</div>{% endif %}
 <header class="top">
   <div class="wrap top-row">
-    <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="28" height="28"><span>Adal</span></a>
+    <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="30" height="30"><span>Adal</span></a>
     <nav class="nav">
       <a href="/#campaigns">{{ t.nav_campaigns }}</a>
       <a href="/how">{{ t.nav_how }}</a>
@@ -30,8 +31,13 @@
 </main>
 <footer class="foot">
   <div class="wrap">
-    <p>{{ t.footer }}</p>
-    <p class="muted"><a href="{{ repo_url }}">{{ t.footer_src }}</a> · <a href="/how">{{ t.nav_how }}</a> · Zcash · ZIP 321 · ZIP 302 · UFVK</p>
+    <div class="foot-row">
+      <div>
+        <p>{{ t.footer }}</p>
+        <p>Zcash, ZIP 321, ZIP 302, UFVK</p>
+      </div>
+      <p class="foot-links"><a href="{{ repo_url }}">{{ t.footer_src }}</a> <a href="/how">{{ t.nav_how }}</a></p>
+    </div>
   </div>
 </footer>
 </body>
