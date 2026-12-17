@@ -321,4 +321,9 @@
   });
   // Report page: print / save as PDF (no inline handlers under the CSP).
   document.querySelectorAll('[data-action="print"]').forEach((b) => b.addEventListener("click", () => window.print()));
+  // Round preset amounts: they are harder to match with an exchange withdrawal.
+  document.querySelectorAll("[data-amount]").forEach((b) => b.addEventListener("click", () => {
+    const input = document.querySelector('#donate-form input[name="amount"]');
+    if (input) { input.value = b.dataset.amount; input.focus(); }
+  }));
 })();

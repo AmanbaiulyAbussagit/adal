@@ -31,7 +31,7 @@
         {% if c.goal_zat %} · {{ t.goal }} {{ c.goal_zat|zec }} ZEC{% endif %}</td></tr>
     <tr><th>{{ t.spent }}</th><td><b>{{ st.spent_zat|zec }} ZEC</b> {{ kzt(st.spent_zat) }}
         · {{ t.spend_explained|lower }} {{ st.explained_zat|zec }} ZEC{% if st.unexplained_zat %} · <span class="bad-text">{{ t.spend_unexplained|lower }} {{ st.unexplained_zat|zec }} ZEC</span>{% endif %}</td></tr>
-    <tr><th>{{ t.fees }}</th><td>{{ t.f('report_fees', x=(st.fees_zat|zec), n=(st.organizer_txs|rejectattr('pending')|list|length)) }}</td></tr>
+    <tr><th>{{ t.fees|capitalize }}</th><td>{{ t.f('report_fees', x=(st.fees_zat|zec), n=(st.organizer_txs|rejectattr('pending')|list|length)) }}</td></tr>
     <tr><th>{{ t.report_expected }}</th><td>{{ st.expected_balance_zat|zec }} ZEC</td></tr>
     <tr><th>{{ t.report_actual }}</th><td>{{ st.balance_zat|zec }} ZEC ·
         {% if st.balance_checked and not st.hidden_outflow_zat %}<span class="ok-text">✓ {{ t.balance_ok }}</span>
@@ -40,7 +40,8 @@
   </table>
 
   <h2>{{ t.report_income }} <span class="muted small">{{ rows|selectattr('direction', 'equalto', 'in')|list|length }}</span></h2>
-  <table class="sheet">
+  <table class="sheet fixed">
+    <colgroup><col class="w15"><col class="w11"><col class="w18"><col class="w24"><col class="w32"></colgroup>
     <thead><tr><th>{{ t.col_date }}</th><th class="num">{{ t.col_amount }}</th><th>{{ t.col_from }}</th><th>{{ t.col_message }}</th><th>{{ t.col_tx }}</th></tr></thead>
     <tbody>
     {% for r in rows if r.direction == 'in' %}
@@ -57,7 +58,8 @@
   </table>
 
   <h2>{{ t.report_spending }} <span class="muted small">{{ st.spends|length }}</span></h2>
-  <table class="sheet">
+  <table class="sheet fixed">
+    <colgroup><col class="w13"><col class="w10"><col class="w20"><col class="w25"><col class="w12"><col class="w20"></colgroup>
     <thead><tr><th>{{ t.col_date }}</th><th class="num">{{ t.col_amount }}</th><th>{{ t.col_to }}</th><th>{{ t.col_purpose }}</th><th>{{ t.col_status }}</th><th>{{ t.col_tx }}</th></tr></thead>
     <tbody>
     {% for r in rows if r.kind == 'spend' %}
