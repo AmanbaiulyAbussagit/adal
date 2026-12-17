@@ -293,3 +293,24 @@ def test_testnet_banner_and_block_time():
     html = client.get(f"/c/{SLUG}?lang=en").text
     assert "Zcash testnet: the coins have no value" in html
     assert client.get("/healthz").json()["network"] == "test"
+
+
+def test_interface_is_english_unless_the_visitor_picks_another_language(env):
+    _, _, client = env
+    assert '<html lang="en">' in client.get("/").text
+    assert '<html lang="kk">' in client.get("/?lang=kk").text
+    assert '<html lang="kk">' in client.get("/").text  # the choice is remembered
+
+
+def test_fund_journey_separates_chain_facts_from_the_organizers_word(env):
+    _, _, client = env
+    html = client.get("/c/urgent-treatment/live?lang=en").text
+    # The unexplained spend: payment and block are on chain, the missing explanation is the organizer's part.
+    spend = html[html.index('data-panel="spends"'):html.index('data-panel="donations"')]
+    assert 'class="j-step done chain"' in spend and "Paid from the campaign wallet" in spend
+    assert 'class="j-step bad org"' in spend and "No explanation published" in spend
+    # A donation's path uses only what the chain shows.
+    donations = html[html.index('data-panel="donations"'):html.index('data-panel="news"')]
+    assert "Sent to the campaign wallet" in donations and " org\"" not in donations
+    honest = client.get(f"/c/{SLUG}/live?lang=en").text
+    assert "Receipt fingerprint published" in honest and "Explanation published later, in block" in honest

@@ -210,6 +210,7 @@
     document.addEventListener("click", async (e) => {
       const btn = e.target.closest('[data-action="proof"]');
       if (!btn) return;
+      e.preventDefault(); // the button sits in a <summary>: do not fold the row's journey open or shut
       const item = btn.closest("[data-pk]");
       const cid = donate.dataset.cid;
       try {
@@ -261,7 +262,18 @@
       try {
         const r = await fetch(live.dataset.src, { cache: "no-store" });
         if (r.ok) {
+          // Keep the journeys the reader opened, and keyboard focus on the row it was on.
+          const open = $$("details[open][data-journey]", live).map((d) => d.dataset.journey);
+          const focused = document.activeElement && document.activeElement.closest("[data-journey]");
+          const focusKey = focused && live.contains(focused) ? focused.dataset.journey : null;
           live.innerHTML = await r.text();
+          const find = (k) => live.querySelector('details[data-journey="' + CSS.escape(k) + '"]');
+          open.forEach((k) => {
+            const d = find(k);
+            if (d) d.open = true;
+          });
+          const back = focusKey && find(focusKey);
+          if (back) $("summary", back).focus({ preventScroll: true });
           applyTabs();
           markMine();
         }

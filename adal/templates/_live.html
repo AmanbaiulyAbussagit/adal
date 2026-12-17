@@ -1,4 +1,4 @@
-{% from "_macros.html" import books with context %}
+{% from "_macros.html" import books, donation_journey, spend_journey with context %}
 {% if err %}<div class="alert {{ 'bad' if err == 'node_down_empty' else 'warn' }}">{{ t['w_' ~ err] }}</div>{% endif %}
 {% if st %}
 <section class="books">
@@ -78,46 +78,55 @@
 </section>
 
 <section class="tab panel" data-panel="spends">
+  {% if st.spends %}<p class="legend">{{ t.j_legend }}</p>{% endif %}
   <ul class="list">
   {% for s in st.spends %}
     <li class="item{{ ' bad' if s.explained is false }}{{ ' pending' if s.pending }}">
-      <div>
-        {% if s.description %}<p class="item-what">{{ s.description }}</p>{% elif s.memo %}<p class="item-what muted">«{{ s.memo }}»</p>{% endif %}
-        <p class="small muted meta">
-          {% if s.explained %}<span class="badge ok">{{ t.spend_explained }}</span>
-          {% elif s.explained is none %}<span class="badge">{{ t.spend_checking }}</span>
-          {% else %}<span class="badge bad">{{ t.spend_unexplained }}</span>{% endif %}
-          <span>{% if s.pending %}{{ t.pending }}{% else %}{{ s.time|dt }}{% endif %}</span>
-          <span>{{ t.recipient }} <code>{{ s.recipient|short }}</code></span>
-          {% if s.pid %}<span>{{ t.f('for_proposal', n=s.pid) }}</span>{% endif %}
-          {% if s.receipt %}<span>{{ t.receipt }} <code title="{{ s.receipt }}">{{ s.receipt[:12] }}…</code></span>{% endif %}
-          {% if s.explained_later %}<span>{{ t.f('spend_later', h=s.explained_later) }}</span>{% endif %}
-          <span>tx <code title="{{ s.txid }}">{{ s.txid[:10] }}…</code></span>
-        </p>
-      </div>
-      <p class="item-amt"><b>−{{ s.zat|zec }}</b> <small>ZEC</small><span>{{ kzt(s.zat) }}</span></p>
+      <details data-journey="s-{{ s.txid }}">
+        <summary class="item-row">
+          <div>
+            {% if s.description %}<p class="item-what">{{ s.description }}</p>{% elif s.memo %}<p class="item-what muted">«{{ s.memo }}»</p>{% endif %}
+            <p class="small muted meta">
+              {% if s.explained %}<span class="badge ok">{{ t.spend_explained }}</span>
+              {% elif s.explained is none %}<span class="badge">{{ t.spend_checking }}</span>
+              {% else %}<span class="badge bad">{{ t.spend_unexplained }}</span>{% endif %}
+              <span>{% if s.pending %}{{ t.pending }}{% else %}{{ s.time|dt }}{% endif %}</span>
+              {% if s.receipt %}<span>{{ t.receipt }} <code title="{{ s.receipt }}">{{ s.receipt[:12] }}…</code></span>{% endif %}
+              <span class="j-toggle">{{ t.j_title }}</span>
+            </p>
+          </div>
+          <p class="item-amt"><b>−{{ s.zat|zec }}</b> <small>ZEC</small><span>{{ kzt(s.zat) }}</span></p>
+        </summary>
+        {{ spend_journey(s) }}
+      </details>
     </li>
   {% else %}<li class="muted">{{ t.no_spends }}</li>{% endfor %}
   </ul>
 </section>
 
 <section class="tab panel" data-panel="donations">
+  {% if st.donations %}<p class="legend">{{ t.j_legend }}</p>{% endif %}
   <ul class="list">
   {% for d in st.donations %}
     <li class="item{{ ' pending' if d.pending }}"{% if d.pk %} data-pk="{{ d.pk }}" data-txid="{{ d.txid }}" data-zat="{{ d.zat }}"{% if not d.pending %} data-mined="1"{% endif %}{% endif %}>
-      <div>
-        {% if d.message %}<p class="item-what">«{{ d.message }}»</p>{% endif %}
-        <p class="small muted meta">
-          <span>{% if d.fp %}{{ t.donor }} #{{ d.fp }}{% else %}{{ t.anon_donor }}{% endif %}</span>
-          <span>{% if d.pending %}{{ t.pending }}{% else %}{{ d.time|dt }}{% endif %}</span>
-          {% if d.kind == 'vote' %}<span class="badge">{{ t.vote_payment }}</span>{% endif %}
-          <span class="badge ok mine-label" hidden>{{ t.your_donation }}</span>
-          <button class="link proof-btn" type="button" data-action="proof" hidden>{{ t.proof_btn }}</button>
-          {% if d.memo_pending %}<span>{{ t.memo_loading }}</span>{% endif %}
-          {% if d.note %}<span class="warn-text">{{ t['note_' ~ d.note] }}</span>{% endif %}
-        </p>
-      </div>
-      <p class="item-amt"><b>+{{ d.zat|zec }}</b> <small>ZEC</small><span>{{ kzt(d.zat) }}</span></p>
+      <details data-journey="d-{{ d.txid }}">
+        <summary class="item-row">
+          <div>
+            {% if d.message %}<p class="item-what">«{{ d.message }}»</p>{% endif %}
+            <p class="small muted meta">
+              <span>{% if d.fp %}{{ t.donor }} #{{ d.fp }}{% else %}{{ t.anon_donor }}{% endif %}</span>
+              <span>{% if d.pending %}{{ t.pending }}{% else %}{{ d.time|dt }}{% endif %}</span>
+              {% if d.kind == 'vote' %}<span class="badge">{{ t.vote_payment }}</span>{% endif %}
+              <span class="badge ok mine-label" hidden>{{ t.your_donation }}</span>
+              <button class="link proof-btn" type="button" data-action="proof" hidden>{{ t.proof_btn }}</button>
+              {% if d.note %}<span class="warn-text">{{ t['note_' ~ d.note] }}</span>{% endif %}
+              <span class="j-toggle">{{ t.j_title }}</span>
+            </p>
+          </div>
+          <p class="item-amt"><b>+{{ d.zat|zec }}</b> <small>ZEC</small><span>{{ kzt(d.zat) }}</span></p>
+        </summary>
+        {{ donation_journey(d) }}
+      </details>
     </li>
   {% else %}<li class="muted">{{ t.no_donations }}</li>{% endfor %}
   </ul>
@@ -126,8 +135,8 @@
 <section class="tab panel" data-panel="news">
   <ul class="list">
   {% for n in st.news %}
-    <li class="item{{ ' pending' if n.pending }}"><div><p class="item-what">{{ n.text }}</p>
-      <p class="small muted meta"><span class="badge ok">✓ {{ t.verified }}</span><span>{% if n.pending %}{{ t.pending }}{% else %}{{ n.time|dt }}{% endif %}</span></p></div></li>
+    <li class="item{{ ' pending' if n.pending }}"><div class="item-row"><div><p class="item-what">{{ n.text }}</p>
+      <p class="small muted meta"><span class="badge ok">✓ {{ t.verified }}</span><span>{% if n.pending %}{{ t.pending }}{% else %}{{ n.time|dt }}{% endif %}</span></p></div></div></li>
   {% else %}<li class="muted">{{ t.no_news }}</li>{% endfor %}
   </ul>
 </section>

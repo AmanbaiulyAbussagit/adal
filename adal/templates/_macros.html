@@ -24,3 +24,43 @@
   <span class="muted">{{ t.block }} {{ st.tip_height or '—' }}</span>
 </p>
 {%- endmacro %}
+
+{#- One step of a fund journey. state: done | wait | late | bad | none; source: chain | org. -#}
+{% macro step(state, source, title, detail='', label='', code='', full='') -%}
+<li class="j-step {{ state }} {{ source }}">
+  <p class="j-title">{{ title }} <span class="j-src {{ source }}">{{ t.j_chain if source == 'chain' else t.j_org }}</span></p>
+  {%- if detail %}<p class="j-detail">{{ detail }}</p>{% endif %}
+  {%- if code %}<p class="j-detail">{{ label }} <code{% if full %} title="{{ full }}"{% endif %}>{{ code }}</code></p>{% endif %}
+</li>
+{%- endmacro %}
+
+{#- What happened to one donation, only from what the chain shows. -#}
+{% macro donation_journey(d) -%}
+<ol class="journey">
+  {{ step('done', 'chain', t.j_sent, t.j_sent_d) }}
+  {% if d.pending %}{{ step('wait', 'chain', t.j_wait) }}
+  {% else %}{{ step('done', 'chain', t.f('j_block', h=d.height), d.time|dt, 'tx', d.txid[:16] ~ '…', d.txid) }}{% endif %}
+  {% if d.memo_pending %}{{ step('wait', 'chain', t.memo_loading) }}
+  {% elif d.fp %}{{ step('done', 'chain', t.f('j_memo_key', fp=d.fp)) }}
+  {% else %}{{ step('done', 'chain', t.j_memo_anon) }}{% endif %}
+  {% if d.kind == 'vote' %}{{ step('done', 'chain', t.j_vote) }}{% endif %}
+  {% if d.note %}{{ step('late', 'chain', t['note_' ~ d.note]) }}{% endif %}
+  {% if not d.pending %}{{ step('done', 'chain', t.j_counted) }}{% endif %}
+</ol>
+{%- endmacro %}
+
+{#- What happened to one spend: the payment is on chain; its explanation and receipt are the organizer's word. -#}
+{% macro spend_journey(s) -%}
+<ol class="journey">
+  {{ step('done', 'chain', t.j_paid, t.f('j_paid_d', f=(s.fee_zat|zec)), t.recipient, s.recipient|short, s.recipient) }}
+  {% if s.pending %}{{ step('wait', 'chain', t.j_wait) }}
+  {% else %}{{ step('done', 'chain', t.f('j_block', h=s.height), s.time|dt, 'tx', s.txid[:16] ~ '…', s.txid) }}{% endif %}
+  {% if s.explained is none %}{{ step('wait', 'org', t.spend_checking) }}
+  {% elif s.explained_later %}{{ step('late', 'org', t.f('j_expl_later', h=s.explained_later), s.description) }}
+  {% elif s.explained %}{{ step('done', 'org', t.j_expl_same, s.description) }}
+  {% else %}{{ step('bad', 'org', t.j_expl_none, t.j_expl_none_d) }}{% endif %}
+  {% if s.receipt %}{{ step('done', 'org', t.j_receipt, t.j_receipt_d, t.receipt, s.receipt[:16] ~ '…', s.receipt) }}
+  {% elif s.explained %}{{ step('none', 'org', t.j_receipt_none) }}{% endif %}
+  {% if s.pid %}{{ step('done', 'org', t.f('j_pid', n=s.pid)) }}{% endif %}
+</ol>
+{%- endmacro %}

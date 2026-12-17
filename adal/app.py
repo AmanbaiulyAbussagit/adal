@@ -174,7 +174,7 @@ def create_app(
     min_birthday: int = 1,
     birthday_window: int | None = 200_000,
     repo_url: str = REPO_URL,
-    default_lang: str = "ru",
+    default_lang: str = "en",
     open_registration: bool = True,
     network: str = "main",
     block_seconds: int = BLOCK_SECONDS,

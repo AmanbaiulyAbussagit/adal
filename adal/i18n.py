@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-LANGS = ("ru", "kk", "en")
+LANGS = ("en", "kk", "ru")
 LANG_NAMES = {"ru": "RU", "kk": "ҚАЗ", "en": "EN"}
 
 RU = {
@@ -220,6 +220,28 @@ RU = {
     "feed_news": "Новость сбора",
     "feed_spend": "Расход {x} ZEC",
     "feed_proposal": "Голосование №{n}: {q}",
+    "j_title": "Путь денег",
+    "j_chain": "в блокчейне",
+    "j_org": "со слов организатора",
+    "j_legend": "Шаги с пометкой «в блокчейне» может пересчитать любой по ключу просмотра. «Со слов организатора» — то, что организатор написал в мемо из кошелька сбора: это публично и навсегда, но это его заявление.",
+    "j_sent": "Отправлено на кошелёк сбора",
+    "j_sent_d": "Видно по ключу просмотра. Адрес и имя отправителя не видны.",
+    "j_block": "Подтверждено в блоке {h}",
+    "j_wait": "Ждёт блока",
+    "j_memo_key": "В мемо ключ донора #{fp}: псевдоним, который может голосовать и получить справку",
+    "j_memo_anon": "В мемо нет ключа донора: анонимный подарок",
+    "j_vote": "Платёж несёт подписанный голос",
+    "j_counted": "Учтено в «Собрано»",
+    "j_paid": "Оплачено с кошелька сбора",
+    "j_paid_d": "Комиссия сети {f} ZEC.",
+    "j_expl_same": "Пояснение опубликовано в той же транзакции",
+    "j_expl_later": "Пояснение опубликовано позже, в блоке {h}",
+    "j_expl_none": "Пояснение не опубликовано",
+    "j_expl_none_d": "Adal отмечает трату красным, пока организатор не объяснит её из кошелька сбора.",
+    "j_receipt": "Опубликован отпечаток чека",
+    "j_receipt_d": "Сам чек остаётся у организатора. Попросите его и сравните SHA-256 с этим.",
+    "j_receipt_none": "Отпечатка чека нет",
+    "j_pid": "Потрачено по решению голосования №{n}",
 }
 
 EN = {
@@ -437,6 +459,28 @@ EN = {
     "feed_news": "Campaign news",
     "feed_spend": "Spent {x} ZEC",
     "feed_proposal": "Vote #{n}: {q}",
+    "j_title": "Path of the money",
+    "j_chain": "on chain",
+    "j_org": "organizer's statement",
+    "j_legend": "Steps marked “on chain” can be recomputed by anyone with the viewing key. An “organizer's statement” is what the organizer wrote in a memo from the campaign wallet: public and permanent, but still their claim.",
+    "j_sent": "Sent to the campaign wallet",
+    "j_sent_d": "Seen with the viewing key. The sender's address and name are not visible.",
+    "j_block": "Confirmed in block {h}",
+    "j_wait": "Waiting for a block",
+    "j_memo_key": "The memo carries donor key #{fp}: a pseudonym that can vote and ask for a proof",
+    "j_memo_anon": "No donor key in the memo: an anonymous gift",
+    "j_vote": "This payment carries a signed vote",
+    "j_counted": "Counted in “Raised”",
+    "j_paid": "Paid from the campaign wallet",
+    "j_paid_d": "Network fee {f} ZEC.",
+    "j_expl_same": "Explanation published in the same transaction",
+    "j_expl_later": "Explanation published later, in block {h}",
+    "j_expl_none": "No explanation published",
+    "j_expl_none_d": "Adal marks this spend red until the organizer explains it from the campaign wallet.",
+    "j_receipt": "Receipt fingerprint published",
+    "j_receipt_d": "The receipt itself stays with the organizer. Ask for it and compare its SHA-256 with this one.",
+    "j_receipt_none": "No receipt fingerprint",
+    "j_pid": "Spent on the decision of vote #{n}",
 }
 
 KK = {
@@ -654,20 +698,42 @@ KK = {
     "org_cli": "Дәл осыны zecd арқылы:",
     "org_err": "Қате: {e}",
     "ago_now": "жаңа ғана",
+    "j_title": "Ақшаның жолы",
+    "j_chain": "блокчейнде",
+    "j_org": "ұйымдастырушының сөзі",
+    "j_legend": "«Блокчейнде» белгісі бар қадамдарды қарау кілті бар кез келген адам қайта есептей алады. «Ұйымдастырушының сөзі» — ұйымдастырушы жинақ әмиянынан мемоға жазған мәтін: ол ашық әрі өшпейді, бірақ бұл оның мәлімдемесі.",
+    "j_sent": "Жинақ әмиянына жіберілді",
+    "j_sent_d": "Қарау кілті арқылы көрінеді. Жіберушінің мекенжайы мен аты көрінбейді.",
+    "j_block": "{h} блокта расталды",
+    "j_wait": "Блокты күтуде",
+    "j_memo_key": "Мемода донор кілті #{fp}: дауыс бере алатын және анықтама ала алатын бүркеншік ат",
+    "j_memo_anon": "Мемода донор кілті жоқ: жасырын жарна",
+    "j_vote": "Бұл төлемде қол қойылған дауыс бар",
+    "j_counted": "«Жиналды» ішінде есептелді",
+    "j_paid": "Жинақ әмиянынан төленді",
+    "j_paid_d": "Желі комиссиясы {f} ZEC.",
+    "j_expl_same": "Түсініктеме сол транзакцияда жарияланды",
+    "j_expl_later": "Түсініктеме кейін, {h} блокта жарияланды",
+    "j_expl_none": "Түсініктеме жарияланбады",
+    "j_expl_none_d": "Ұйымдастырушы жинақ әмиянынан түсіндірмейінше, Adal бұл шығынды қызылмен белгілейді.",
+    "j_receipt": "Чектің ізі жарияланды",
+    "j_receipt_d": "Чектің өзі ұйымдастырушыда қалады. Оны сұрап, SHA-256 мәнін осымен салыстырыңыз.",
+    "j_receipt_none": "Чек ізі жоқ",
+    "j_pid": "№{n} дауыс беру шешімі бойынша жұмсалды",
 }
 
 TEXTS = {"ru": RU, "en": EN, "kk": KK}
 
 
 class Texts:
-    """Texts of one language; a missing key falls back to Russian, then the key."""
+    """Texts of one language; a missing key falls back to English, then the key."""
 
     def __init__(self, lang: str):
-        self.lang = lang if lang in TEXTS else "ru"
+        self.lang = lang if lang in TEXTS else "en"
         self._d = TEXTS[self.lang]
 
     def __getitem__(self, key: str) -> str:
-        return self._d.get(key) or RU.get(key) or key
+        return self._d.get(key) or EN.get(key) or key
 
     def __getattr__(self, key: str) -> str:
         if key.startswith("__"):
