@@ -222,6 +222,8 @@ Expected: `MATCH`.
   - Amounts and times of donations are public; unusual amounts can be correlated with exchange withdrawals.
   - The donor key lives in browser storage; lose it and you cannot vote (the page offers a backup file).
   - zecd fleet mode is marked experimental by its authors.
+  - The organizer's wallet must export a UFVK and pay its own address (claims, news, proposals and late
+    explanations are self-sends). Zingo, YWallet and zecd do both; Zashi has not been tested.
   - The interface is in Russian, Kazakh and English. The Kazakh text was written with AI help and needs
     review by a native speaker.
   - The testnet split after NU8 (December 2026) makes testnet faucets unreliable; the live demo runs on

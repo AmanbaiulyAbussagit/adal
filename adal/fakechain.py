@@ -50,7 +50,7 @@ class FakeChain:
         try:
             return self.wallets[name]
         except KeyError:
-            raise BackendError(f"Requested wallet does not exist or is not loaded: {name}", -18)
+            raise BackendError(f"Requested wallet does not exist or is not loaded: {name}", -18) from None
 
     def history(self, wallet: str) -> list[dict]:
         with self._lock:

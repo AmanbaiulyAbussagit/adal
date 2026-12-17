@@ -17,7 +17,8 @@ import hashlib
 import json
 import time
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -47,7 +48,8 @@ class Plan:
         lines = [
             f"donation        {p.format_zec(self.donation_zat)} ZEC  donor -> campaign",
             f"vote            {p.format_zec(VOTE_ZAT)} ZEC  donor -> campaign",
-            f"4 messages      {p.format_zec(ORGANIZER_ZAT)} ZEC each, campaign -> itself (claim, proposal, news, explanation)",
+            f"4 messages      {p.format_zec(ORGANIZER_ZAT)} ZEC each, campaign -> itself"
+            " (claim, proposal, news, explanation)",
             f"explained spend {p.format_zec(self.spend_zat)} ZEC  campaign -> donor",
             f"silent spend    {p.format_zec(self.unexplained_zat)} ZEC  campaign -> donor",
             "plus a ZIP 317 network fee per transaction (about 0.0001-0.0003 ZEC each)",
@@ -112,7 +114,8 @@ class LiveCheck:
             except (E2EError, httpx.HTTPError, KeyError, ValueError) as exc:
                 last_error = exc
             if time.monotonic() > deadline:
-                raise E2EError(f"timed out waiting for: {what}" + (f" (last error: {last_error})" if last_error else ""))
+                hint = f" (last error: {last_error})" if last_error else ""
+                raise E2EError(f"timed out waiting for: {what}{hint}")
             self._sleep(self.plan.poll)
 
     def pay(self, label: str, zecd: Zecd, wallet: str | None, uri: str) -> str:
@@ -213,7 +216,8 @@ class LiveCheck:
 
         st = final["state"]
         checks = {
-            "raised grew by the donation and the vote": st["raised_zat"] - base["raised_zat"] == plan.donation_zat + VOTE_ZAT,
+            "raised grew by the donation and the vote":
+                st["raised_zat"] - base["raised_zat"] == plan.donation_zat + VOTE_ZAT,
             "spent grew by both spends": st["spent_zat"] - base["spent_zat"] == plan.spend_zat + plan.unexplained_zat,
             "fees were counted": st["fees_zat"] > base["fees_zat"],
             "balance matches the history": st["balance_zat"] == st["expected_balance_zat"],

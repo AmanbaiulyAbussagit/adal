@@ -82,7 +82,8 @@ def test_history_endpoint(env):
 def test_donation_request(env):
     _, store, client = env
     pk = p.b64url_encode(bytes(range(32)))
-    r = client.post(f"/api/c/{SLUG}/request", json={"type": "donation", "amount": "0.05", "message": "привет", "pk": pk})
+    body = {"type": "donation", "amount": "0.05", "message": "привет", "pk": pk}
+    r = client.post(f"/api/c/{SLUG}/request", json=body)
     assert r.status_code == 200
     req = p.parse_payment_uri(r.json()["uri"])
     assert req.address == campaign(store).address and req.amount_zat == 5_000_000

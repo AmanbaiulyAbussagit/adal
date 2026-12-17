@@ -316,7 +316,7 @@ def create_app(
         try:
             return backend.history(c.wallet)
         except BackendError as exc:
-            raise HTTPException(503, str(exc))
+            raise HTTPException(503, str(exc)) from exc
 
     @app.get("/c/{slug}/report", response_class=HTMLResponse)
     def campaign_report(request: Request, slug: str):
@@ -381,7 +381,7 @@ def create_app(
                 raise p.ProtocolError("unknown request type")
             uri = p.payment_uri(c.address, amount, memo)
         except p.ProtocolError as exc:
-            raise HTTPException(400, str(exc))
+            raise HTTPException(400, str(exc)) from exc
         return {"memo": memo, "uri": uri, "amount": p.format_zec(amount), "address": c.address}
 
     @app.get("/qr.svg")
@@ -535,7 +535,7 @@ def create_app(
             try:
                 txid = backend.pay_uri(c.wallet, body.uri, organizer=body.organizer)
             except (p.ProtocolError, ValueError) as exc:
-                raise HTTPException(400, str(exc))
+                raise HTTPException(400, str(exc)) from exc
             cache.drop(c.slug)
             return {"txid": txid}
 

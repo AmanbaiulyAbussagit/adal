@@ -27,7 +27,7 @@ class Rates:
         self._lock = threading.Lock()
 
     @classmethod
-    def from_env(cls) -> "Rates":
+    def from_env(cls) -> Rates:
         mode = os.environ.get("ADAL_RATES", "on")
         return cls(fixed_kzt=os.environ.get("ADAL_KZT_PER_ZEC"), enabled=mode != "off")
 

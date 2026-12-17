@@ -177,10 +177,7 @@ class FakeZecd:
 
     def rpc_getbalances(self, wallet, params):
         kind, name = self._resolve(wallet)
-        if kind == "donor":
-            zat = self.donors[name]["balance_zat"]
-        else:
-            zat = self.chain.balance_zat(self._view(wallet))
+        zat = self.donors[name]["balance_zat"] if kind == "donor" else self.chain.balance_zat(self._view(wallet))
         return {
             "mine": {"trusted": _zec(zat), "untrusted_pending": _zec(0), "immature": _zec(0), "coinbase": _zec(0)},
             "lastprocessedblock": {"height": self.chain.height, "hash": "00" * 32},
@@ -232,7 +229,7 @@ class FakeZecd:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server: "FakeZecdServer"
+    server: FakeZecdServer
 
     def log_message(self, format: str, *args: Any) -> None:  # quiet
         pass
@@ -294,7 +291,7 @@ class FakeZecdServer(ThreadingHTTPServer):
         host, port = self.server_address[:2]
         return f"http://{host}:{port}"
 
-    def start(self) -> "FakeZecdServer":
+    def start(self) -> FakeZecdServer:
         self._thread = threading.Thread(target=self.serve_forever, name="fakezecd", daemon=True)
         self._thread.start()
         return self
@@ -303,7 +300,7 @@ class FakeZecdServer(ThreadingHTTPServer):
         self.shutdown()
         self.server_close()
 
-    def __enter__(self) -> "FakeZecdServer":
+    def __enter__(self) -> FakeZecdServer:
         return self.start()
 
     def __exit__(self, *exc: Any) -> None:

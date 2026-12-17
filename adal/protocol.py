@@ -31,7 +31,6 @@ import hashlib
 import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Union
 from urllib.parse import parse_qsl, quote, unquote
 
 from cryptography.exceptions import InvalidSignature
@@ -139,7 +138,7 @@ class Invalid:
     reason: str
 
 
-Message = Union[Claim, News, Proposal, SpendNote, Explain, DonationTag, Vote]
+Message = Claim | News | Proposal | SpendNote | Explain | DonationTag | Vote
 ORGANIZER_TYPES = (Claim, News, Proposal, SpendNote, Explain)
 DONOR_TYPES = (DonationTag, Vote)
 

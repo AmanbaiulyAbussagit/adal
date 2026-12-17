@@ -104,7 +104,10 @@ def test_live_check_reports_a_page_that_lies(node, monkeypatch):
     rpc.add_organizer("organizer", WALLET)
     rpc.add_donor("donor", 1 * p.ZAT_PER_ZEC)
     real_history = z.history
-    monkeypatch.setattr(z, "history", lambda w: [e for e in real_history(w) if not (e.get("memoStr") or "").startswith("ADAL1 D")])
+    def without_donations(w):
+        return [e for e in real_history(w) if not (e.get("memoStr") or "").startswith("ADAL1 D")]
+
+    monkeypatch.setattr(z, "history", without_donations)
     check = LiveCheck("http://testserver", "live-check", z, "organizer", z, "donor",
                       Plan(poll=0, step_timeout=0.2), log=lambda m: None, http=http, sleep=lambda s: chain.mine())
     with pytest.raises(E2EError, match="donation shown"):
