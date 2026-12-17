@@ -104,3 +104,10 @@ def test_report_links_on_campaign_page(env):
     html = client.get(f"/c/{SLUG}").text
     assert f"/c/{SLUG}/report" in html and f"/c/{SLUG}/feed.xml" in html
     assert client.get("/c/nope/report.csv").status_code == 404
+
+
+def test_feed_survives_a_hostile_host_header(env):
+    _, _, client = env
+    r = client.get(f"/c/{SLUG}/feed.xml", headers={"host": 'evil.example"><x a="'})
+    ET.fromstring(r.content)  # still well-formed XML: the URL is escaped as an attribute
+    assert b'"><x a="' not in r.content

@@ -11,7 +11,7 @@ import csv
 import io
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 
 from . import protocol as p
 from .i18n import Texts
@@ -81,8 +81,8 @@ def to_csv(st: State) -> str:
     for r in ledger(st):
         amount = p.format_zec(r.zat)
         w.writerow([_iso(r.time), r.height or "", r.txid, r.direction, r.kind,
-                    amount if r.direction == "in" else "-" + amount, r.signed_zat, r.counterparty,
-                    _csv_safe(r.text), r.proposal or "", r.receipt, r.status])
+                    amount if r.direction == "in" else "-" + amount, r.signed_zat, _csv_safe(r.counterparty),
+                    _csv_safe(r.text), r.proposal or "", _csv_safe(r.receipt), r.status])
     return buf.getvalue()
 
 
@@ -123,15 +123,15 @@ def atom(st: State, *, slug: str, title: str, page_url: str, feed_url: str, t: T
     out = ['<?xml version="1.0" encoding="utf-8"?>',
            '<feed xmlns="http://www.w3.org/2005/Atom">',
            f"<title>{escape(title)}</title>",
-           f'<link rel="alternate" href="{escape(page_url)}"/>',
-           f'<link rel="self" href="{escape(feed_url)}"/>',
+           f'<link rel="alternate" href={quoteattr(page_url)}/>',
+           f'<link rel="self" href={quoteattr(feed_url)}/>',
            f"<id>urn:adal:{st.cid}</id>",
            f"<updated>{ts(updated)}</updated>",
            "<author><name>Adal</name></author>"]
     for when, eid, etitle, text in entries[:50]:
         out += ["<entry>",
                 f"<title>{escape(etitle)}</title>",
-                f'<link rel="alternate" href="{escape(page_url)}"/>',
+                f'<link rel="alternate" href={quoteattr(page_url)}/>',
                 f"<id>urn:adal:{st.cid}:{escape(eid)}</id>",
                 f"<updated>{ts(when)}</updated>",
                 f"<content type=\"text\">{escape(text)}</content>",
