@@ -125,7 +125,7 @@ python3 -m venv .venv
 ### Option A: offline demo (no ZEC, no node)
 
 ```bash
-.venv/bin/python -m adal demo            # http://127.0.0.1:8000
+.venv/bin/python -m adal demo            # http://127.0.0.1:8000 (add --lang ru for Russian campaigns)
 ```
 
 A simulated chain mines a block every 4 seconds. Next to every QR code a yellow **Pay (demo)** button

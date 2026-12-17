@@ -172,6 +172,7 @@ def create_app(
     min_birthday: int = 1,
     birthday_window: int | None = 200_000,
     repo_url: str = REPO_URL,
+    default_lang: str = "ru",
 ) -> FastAPI:
     app = FastAPI(title="Adal", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -206,7 +207,7 @@ def create_app(
         if q in LANGS:
             return q
         c = request.cookies.get("lang")
-        return c if c in LANGS else "ru"
+        return c if c in LANGS else default_lang
 
     def render(request: Request, name: str, status: int = 200, **ctx: Any) -> HTMLResponse:
         lang = lang_of(request)

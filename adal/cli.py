@@ -69,10 +69,10 @@ def cmd_demo(args) -> None:
 
     chain = FakeChain(start_height=3_700_000)
     store = Store(":memory:")
-    seed(chain, store)
+    seed(chain, store, lang=args.lang)
     chain.start_miner(args.block_seconds)
     app = create_app(chain, store, demo=True, rates=Rates.from_env(), cache_ttl=1.0,
-                     birthday_window=None, repo_url=args.repo_url)
+                     birthday_window=None, repo_url=args.repo_url, default_lang=args.lang)
     print(f"Adal demo: http://{args.host}:{args.port}  (simulated chain, a block every {args.block_seconds}s)")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
@@ -234,7 +234,7 @@ def cmd_fakezecd(args) -> int:
     chain = FakeChain(start_height=3_700_000)
     rpc = FakeZecd(chain, default_wallet=None)
     if args.demo_db:
-        seed(chain, Store(args.demo_db))
+        seed(chain, Store(args.demo_db), lang="en")
     for name in args.organizer or []:
         wallet, _, campaign = name.partition("=")
         rpc.add_organizer(wallet, campaign)
@@ -272,6 +272,8 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--host", default="127.0.0.1")
     d.add_argument("--port", type=int, default=8000)
     d.add_argument("--block-seconds", type=float, default=4.0)
+    d.add_argument("--lang", choices=["en", "ru"], default="en",
+                   help="language of the demo campaigns and of the interface by default (default: en)")
     d.add_argument("--repo-url", default=repo)
     d.set_defaults(fn=cmd_demo)
 

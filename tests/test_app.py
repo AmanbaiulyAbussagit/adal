@@ -214,3 +214,14 @@ def test_demo_endpoints_absent_in_production():
     chain = FakeChain()
     client = TestClient(create_app(chain, Store(":memory:"), demo=False))
     assert client.post("/demo/pay/x", json={"uri": "zcash:u1"}).status_code in (404, 405)
+
+
+def test_english_demo_content_and_default_language():
+    chain = FakeChain(start_height=3_700_000)
+    store = Store(":memory:")
+    seed(chain, store, lang="en")
+    client = TestClient(create_app(chain, store, demo=True, cache_ttl=0, birthday_window=None, default_lang="en"))
+    html = client.get(f"/c/{SLUG}").text
+    assert "Warm winter for the Loyal Friends shelter" in html and "Donate" in html
+    assert "What should we buy first?" in html and "Insulation and boards" in client.get(f"/c/{SLUG}/live").text
+    assert "Поддержать" in client.get(f"/c/{SLUG}?lang=ru").text  # the visitor's choice still wins
