@@ -129,7 +129,7 @@ says, or that the organizer follows the vote; the page makes both visible. Detai
 - **Installation steps:**
 
 ```bash
-git clone <this repository> adal && cd adal
+git clone https://github.com/SteplerThePartisan/adal.git && cd adal
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```

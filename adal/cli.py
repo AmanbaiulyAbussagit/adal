@@ -272,7 +272,7 @@ def cmd_fakezecd(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="adal", description="Honest fundraising on Zcash")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    repo = os.environ.get("ADAL_REPO_URL", "https://github.com/adal-zcash/adal")
+    repo = os.environ.get("ADAL_REPO_URL", "https://github.com/SteplerThePartisan/adal")
 
     s = sub.add_parser("serve", help="run the web app against zecd")
     _add_zecd_args(s)

@@ -33,7 +33,7 @@ VOTE_ZAT = 10_000  # 0.0001 ZEC per vote
 REGTEST_PAY_MAX_ZAT = 10_000_000  # 0.1 ZEC per demo payment on a public regtest site
 ORGANIZER_ZAT = 10_000  # 0.0001 ZEC: above the 5000-zat marginal fee, so the self-sent note stays spendable
 KZ_TZ = timezone(timedelta(hours=5))
-REPO_URL = "https://github.com/adal-zcash/adal"
+REPO_URL = "https://github.com/SteplerThePartisan/adal"
 
 
 @dataclass

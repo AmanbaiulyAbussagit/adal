@@ -8,7 +8,7 @@ User=adal
 WorkingDirectory=/home/adal/adal
 Environment=ADAL_DB=/home/adal/adal/adal.db
 Environment=ADAL_ZECD_PASSWORD_FILE=/home/adal/adal/rpc.password
-Environment=ADAL_REPO_URL=https://github.com/adal-zcash/adal
+Environment=ADAL_REPO_URL=https://github.com/SteplerThePartisan/adal
 ExecStart=/home/adal/adal/.venv/bin/python -m adal serve --host 127.0.0.1 --port 8000
 Restart=on-failure
 RestartSec=3
