@@ -5,11 +5,12 @@
 <meta property="og:title" content="{{ c.title }}">
 {% if st %}<meta property="og:description" content="{{ t.f('og_desc', r=(st.raised_zat|zec), g=(t.f('og_goal', g=(c.goal_zat|zec)) if c.goal_zat else ''), n=st.donations_count) }}">{% endif %}
 <meta property="og:site_name" content="Adal">
+<link rel="alternate" type="application/atom+xml" title="{{ c.title }}" href="/c/{{ c.slug }}/feed.xml">
 {% endblock %}
 {% block content %}
 <section class="campaign-head">
   <h1>{{ c.title }}</h1>
-  <p class="muted">{% if c.organizer %}{{ c.organizer }} · {% endif %}{% if c.deadline %}{{ t.until }} {{ c.deadline }} · {% endif %}<a href="/c/{{ c.slug }}/organizer">{{ t.organizer_tools }}</a> · <a href="https://t.me/share/url?url={{ request.url|string|urlencode }}&text={{ c.title|urlencode }}" rel="noopener">{{ t.share }}</a></p>
+  <p class="muted">{% if c.organizer %}{{ c.organizer }} · {% endif %}{% if c.deadline %}{{ t.until }} {{ c.deadline }} · {% endif %}<a href="/c/{{ c.slug }}/report">{{ t.report_link }}</a> · <a href="/c/{{ c.slug }}/organizer">{{ t.organizer_tools }}</a> · <a href="https://t.me/share/url?url={{ request.url|string|urlencode }}&text={{ c.title|urlencode }}" rel="noopener">{{ t.share }}</a></p>
 </section>
 
 <div class="layout">

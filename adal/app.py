@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from . import protocol as p
+from . import report
 from .i18n import LANG_NAMES, LANGS, Texts
 from .rates import Rates
 from .store import Campaign, Store, slugify
@@ -315,6 +316,39 @@ def create_app(
             return backend.history(c.wallet)
         except BackendError as exc:
             raise HTTPException(503, str(exc))
+
+    @app.get("/c/{slug}/report", response_class=HTMLResponse)
+    def campaign_report(request: Request, slug: str):
+        """A printable public report: summary, every income and spend, decisions, keys to verify."""
+        c = campaign_or_404(slug)
+        st, err = load_state(c)
+        rows = report.ledger(st) if st else []
+        late = {s.txid: s.explained_later for s in st.spends if s.explained_later} if st else {}
+        now = datetime.now(KZ_TZ).strftime("%d.%m.%Y %H:%M")
+        page_url = str(request.url_for("campaign_page", slug=c.slug))
+        return render(request, "report.html", c=c, st=st, err=err, rows=rows, late=late, now=now,
+                      page_url=page_url)
+
+    @app.get("/c/{slug}/report.csv")
+    def campaign_csv(slug: str):
+        c = campaign_or_404(slug)
+        st, _ = load_state(c)
+        if st is None:
+            raise HTTPException(503, "the Zcash node is unavailable")
+        name = f"adal-{c.slug}-{st.tip_height or 0}.csv"
+        return Response(report.to_csv(st), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.get("/c/{slug}/feed.xml")
+    def campaign_feed(request: Request, slug: str):
+        c = campaign_or_404(slug)
+        st, _ = load_state(c)
+        if st is None:
+            raise HTTPException(503, "the Zcash node is unavailable")
+        xml = report.atom(st, slug=c.slug, title=c.title,
+                          page_url=str(request.url_for("campaign_page", slug=c.slug)),
+                          feed_url=str(request.url), t=Texts(lang_of(request)))
+        return Response(xml, media_type="application/atom+xml; charset=utf-8")
 
     @app.post("/api/c/{slug}/request")
     def payment_request(slug: str, body: PaymentRequestIn, request: Request):

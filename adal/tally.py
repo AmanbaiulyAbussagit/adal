@@ -233,6 +233,18 @@ class NewsView:
 
 
 @dataclass
+class OrganizerTxView:
+    """A transaction the campaign wallet authored: what it carried and what it cost."""
+
+    txid: str
+    height: int | None
+    time: int
+    fee_zat: int
+    pending: bool
+    kinds: list[str] = field(default_factory=list)  # claim, news, proposal, explain, spend, ...
+
+
+@dataclass
 class State:
     cid: str
     tip_height: int | None
@@ -256,6 +268,7 @@ class State:
     spends: list[SpendView] = field(default_factory=list)
     proposals: list[ProposalView] = field(default_factory=list)
     news: list[NewsView] = field(default_factory=list)
+    organizer_txs: list[OrganizerTxView] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     counters: dict[str, int] = field(default_factory=dict)
 
@@ -278,6 +291,10 @@ class _VoteCandidate:
     height: int | None
     order: tuple
     txid: str
+
+
+_KIND_NAMES = {p.Claim: "claim", p.News: "news", p.Proposal: "proposal", p.Explain: "explain",
+               p.SpendNote: "spend_note"}
 
 
 def tally(
@@ -310,9 +327,12 @@ def tally(
             selfs, externals = split_authored(tx, own)
             if not tx.pending:
                 st.fees_zat += tx.fee_zat
+            otx = OrganizerTxView(tx.txid, tx.height, tx.time, tx.fee_zat, tx.pending)
+            st.organizer_txs.append(otx)
             for o in selfs:
                 any_memo_pending |= o.memo_pending
                 msg = p.parse_memo(o.memo)
+                otx.kinds.append(_KIND_NAMES.get(type(msg), "self"))
                 if isinstance(msg, p.Claim):
                     st.verified.setdefault(msg.slug, {"txid": tx.txid, "height": tx.height})
                 elif isinstance(msg, p.News):
@@ -336,6 +356,7 @@ def tally(
                     )
             for o in externals:
                 any_memo_pending |= o.memo_pending
+                otx.kinds.append("spend")
                 msg = p.parse_memo(o.memo)
                 note = msg if isinstance(msg, p.SpendNote) else None
                 explained: bool | None = note is not None

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}{{ t.report_title }} · {{ c.title }}{% endblock %}
+{% block head %}<link rel="alternate" type="application/atom+xml" title="{{ c.title }}" href="/c/{{ c.slug }}/feed.xml">{% endblock %}
+{% block content %}
+<article class="report">
+  <p class="no-print"><a href="/c/{{ c.slug }}">{{ t.back }}</a></p>
+  <header class="report-head">
+    <div>
+      <p class="muted small">{{ t.report_title }} · Adal</p>
+      <h1>{{ c.title }}</h1>
+      {% if c.organizer %}<p>{{ c.organizer }}</p>{% endif %}
+      {% if st %}<p class="small muted">{{ t.f('report_generated', d=now, h=(st.tip_height or '—')) }}</p>{% endif %}
+    </div>
+    <div class="no-print report-actions">
+      <button class="btn" type="button" data-action="print">{{ t.report_print }}</button>
+      <a class="btn btn-ghost" href="/c/{{ c.slug }}/report.csv">{{ t.csv_link }}</a>
+      <a class="btn btn-ghost" href="/c/{{ c.slug }}/feed.xml">{{ t.feed_link }}</a>
+    </div>
+  </header>
+
+  {% if err %}<div class="alert {{ 'bad' if err == 'node_down_empty' else 'warn' }}">{{ t['w_' ~ err] }}</div>{% endif %}
+  {% if st %}
+  <p class="report-note">{{ t.report_note }}</p>
+
+  <h2>{{ t.report_summary }}</h2>
+  <table class="sheet summary">
+    <tr><th>{{ t.verified if st.is_verified(c.slug) else t.unverified }}</th>
+        <td>{% if st.is_verified(c.slug) %}✓ {{ t.f('verified_d', h=st.verified[c.slug].height) }}{% else %}{{ t.unverified_d }}{% endif %}</td></tr>
+    <tr><th>{{ t.raised }}</th><td><b>{{ st.raised_zat|zec }} ZEC</b> {{ kzt(st.raised_zat) }}
+        · {{ st.donations_count }} {{ t.donations_n }}{% if st.votes_count %}, {{ st.votes_count }} {{ t.votes_short }}{% endif %}
+        {% if c.goal_zat %} · {{ t.goal }} {{ c.goal_zat|zec }} ZEC{% endif %}</td></tr>
+    <tr><th>{{ t.spent }}</th><td><b>{{ st.spent_zat|zec }} ZEC</b> {{ kzt(st.spent_zat) }}
+        · {{ t.spend_explained|lower }} {{ st.explained_zat|zec }} ZEC{% if st.unexplained_zat %} · <span class="bad-text">{{ t.spend_unexplained|lower }} {{ st.unexplained_zat|zec }} ZEC</span>{% endif %}</td></tr>
+    <tr><th>{{ t.fees }}</th><td>{{ t.f('report_fees', x=(st.fees_zat|zec), n=(st.organizer_txs|rejectattr('pending')|list|length)) }}</td></tr>
+    <tr><th>{{ t.report_expected }}</th><td>{{ st.expected_balance_zat|zec }} ZEC</td></tr>
+    <tr><th>{{ t.report_actual }}</th><td>{{ st.balance_zat|zec }} ZEC ·
+        {% if st.balance_checked and not st.hidden_outflow_zat %}<span class="ok-text">✓ {{ t.balance_ok }}</span>
+        {% elif st.balance_checked %}<span class="bad-text">✗ {{ t.f('w_hidden_outflow', x=(st.hidden_outflow_zat|zec)) }}</span>
+        {% else %}<span class="muted">{{ t.balance_wait }}</span>{% endif %}</td></tr>
+  </table>
+
+  <h2>{{ t.report_income }} <span class="muted small">{{ rows|selectattr('direction', 'equalto', 'in')|list|length }}</span></h2>
+  <table class="sheet">
+    <thead><tr><th>{{ t.col_date }}</th><th class="num">{{ t.col_amount }}</th><th>{{ t.col_from }}</th><th>{{ t.col_message }}</th><th>{{ t.col_tx }}</th></tr></thead>
+    <tbody>
+    {% for r in rows if r.direction == 'in' %}
+      <tr class="{{ 'pending' if r.status == 'pending' }}">
+        <td>{% if r.status == 'pending' %}{{ t.pending }}{% else %}{{ r.time|dt }}<br><span class="muted small">{{ t.block }} {{ r.height }}</span>{% endif %}</td>
+        <td class="num">+{{ r.zat|zec }}</td>
+        <td>{% if r.counterparty %}{{ t.donor }} {{ r.counterparty }}{% else %}{{ t.anon_donor }}{% endif %}{% if r.kind == 'vote' %} · {{ t.vote_payment }}{% endif %}</td>
+        <td>{{ r.text }}</td>
+        <td><code class="tx">{{ r.txid }}</code></td>
+      </tr>
+    {% else %}<tr><td colspan="5" class="muted">{{ t.no_donations }}</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><th>{{ t.total }}</th><th class="num">{{ st.raised_zat|zec }}</th><th colspan="3"></th></tr></tfoot>
+  </table>
+
+  <h2>{{ t.report_spending }} <span class="muted small">{{ st.spends|length }}</span></h2>
+  <table class="sheet">
+    <thead><tr><th>{{ t.col_date }}</th><th class="num">{{ t.col_amount }}</th><th>{{ t.col_to }}</th><th>{{ t.col_purpose }}</th><th>{{ t.col_status }}</th><th>{{ t.col_tx }}</th></tr></thead>
+    <tbody>
+    {% for r in rows if r.kind == 'spend' %}
+      <tr class="{{ 'bad' if r.status == 'unexplained' }}{{ ' pending' if r.status == 'pending' }}">
+        <td>{% if r.status == 'pending' %}{{ t.pending }}{% else %}{{ r.time|dt }}<br><span class="muted small">{{ t.block }} {{ r.height }}</span>{% endif %}</td>
+        <td class="num">−{{ r.zat|zec }}</td>
+        <td><code class="tx">{{ r.counterparty }}</code></td>
+        <td>{{ r.text }}{% if r.proposal %}<br><span class="small muted">{{ t.f('for_proposal', n=r.proposal) }}</span>{% endif %}
+            {% if r.receipt %}<br><span class="small muted">{{ t.receipt }} <code class="tx">{{ r.receipt }}</code></span>{% endif %}</td>
+        <td>{% if r.status == 'explained' %}{{ t.spend_explained }}{% elif r.status == 'explained_later' %}{{ t.spend_explained }}, {{ t.f('spend_later', h=late[r.txid]) }}
+            {% elif r.status == 'unexplained' %}<b class="bad-text">{{ t.spend_unexplained }}</b>{% elif r.status == 'checking' %}{{ t.spend_checking }}{% else %}{{ t.pending }}{% endif %}</td>
+        <td><code class="tx">{{ r.txid }}</code></td>
+      </tr>
+    {% else %}<tr><td colspan="6" class="muted">{{ t.no_spends }}</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><th>{{ t.total }}</th><th class="num">{{ st.spent_zat|zec }}</th><th colspan="4"></th></tr></tfoot>
+  </table>
+
+  {% if st.proposals %}
+  <h2>{{ t.report_decisions }}</h2>
+  {% for pr in st.proposals %}
+  <section class="report-vote">
+    <h3>{{ t.f('proposal', n=pr.pid) }}. {{ pr.question }}
+      <span class="muted small">· {% if pr.status == 'open' %}{{ t.open }}{% elif pr.status == 'closed' %}{{ t.closed }}{% else %}{{ t.proposal_pending }}{% endif %}
+      · {{ t.block }} {{ pr.height or '—' }}–{{ pr.close_height }}</span></h3>
+    <table class="sheet">
+      {% for o in pr.options %}
+      <tr><td>{{ o.n }}. {{ o.text }}{% if pr.leader == o.n %} · <b>{{ t.leader }}</b>{% endif %}</td>
+          <td class="num">{{ o.weight_zat|zec }} ZEC</td><td class="num">{{ o.voters }} {{ t.votes_short }}</td></tr>
+      {% endfor %}
+    </table>
+    <p class="small muted">{{ pr.voters }} {{ t.voters }} · {{ t.turnout }} {{ percent(pr.weight_zat, pr.eligible_zat) }}%{% if pr.spent_zat %} · {{ pr.spent_zat|zec }} ZEC {{ t.spent_for }}{% endif %}</p>
+  </section>
+  {% endfor %}
+  {% endif %}
+
+  {% if st.news %}
+  <h2>{{ t.tab_news }}</h2>
+  <table class="sheet">
+    {% for n in st.news %}<tr><td>{% if n.pending %}{{ t.pending }}{% else %}{{ n.time|dt }}{% endif %}</td><td>{{ n.text }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  <h2>{{ t.report_verify }}</h2>
+  <p>{{ t.verify_d }}</p>
+  <table class="sheet keys">
+    <tr><th>{{ t.ufvk }}</th><td><code class="tx">{{ c.ufvk }}</code></td></tr>
+    <tr><th>{{ t.birthday }}</th><td><code>{{ c.birthday }}</code></td></tr>
+    <tr><th>{{ t.address }}</th><td><code class="tx">{{ c.address }}</code></td></tr>
+    <tr><th>{{ t.cid }}</th><td><code>{{ c.cid }}</code></td></tr>
+    <tr><th>URL</th><td>{{ page_url }}</td></tr>
+  </table>
+  {% endif %}
+</article>
+{% endblock %}

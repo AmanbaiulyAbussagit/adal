@@ -319,4 +319,6 @@
       btn.disabled = false;
     }
   });
+  // Report page: print / save as PDF (no inline handlers under the CSP).
+  document.querySelectorAll('[data-action="print"]').forEach((b) => b.addEventListener("click", () => window.print()));
 })();

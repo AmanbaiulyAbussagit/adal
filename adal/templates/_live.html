@@ -138,6 +138,6 @@
   <pre><code>zecd init --wallet check --ufvk "$UFVK" --birthday {{ c.birthday }}
 zecd
 adal verify --wallet check --ufvk "$UFVK"</code></pre>
-  <p class="small"><a href="/api/c/{{ c.slug }}">{{ t.raw_json }}</a> · <a href="/api/c/{{ c.slug }}/history">history.json</a> · <a href="/how#verify">{{ t.nav_how }}</a></p>
+  <p class="small"><a href="/c/{{ c.slug }}/report">{{ t.report_title }}</a> · <a href="/c/{{ c.slug }}/report.csv">{{ t.csv_link }}</a> · <a href="/c/{{ c.slug }}/feed.xml">{{ t.feed_link }}</a> · <a href="/api/c/{{ c.slug }}">{{ t.raw_json }}</a> · <a href="/api/c/{{ c.slug }}/history">history.json</a> · <a href="/how#verify">{{ t.nav_how }}</a></p>
 </section>
 {% endif %}
