@@ -225,3 +225,10 @@ def test_english_demo_content_and_default_language():
     assert "Warm winter for the Loyal Friends shelter" in html and "Donate" in html
     assert "What should we buy first?" in html and "Insulation and boards" in client.get(f"/c/{SLUG}/live").text
     assert "Поддержать" in client.get(f"/c/{SLUG}?lang=ru").text  # the visitor's choice still wins
+
+
+def test_how_page_in_three_languages(env):
+    _, _, client = env
+    assert "How Adal works" in client.get("/how?lang=en").text
+    assert "Adal қалай жұмыс істейді" in client.get("/how?lang=kk").text
+    assert "Как работает Adal" in client.get("/how?lang=ru").text

@@ -223,7 +223,7 @@ Expected: `MATCH`.
   - The donor key lives in browser storage; lose it and you cannot vote (the page offers a backup file).
   - zecd fleet mode is marked experimental by its authors.
   - The interface is in Russian, Kazakh and English. The Kazakh text was written with AI help and needs
-    review by a native speaker; the "How it works" page has no Kazakh version yet (it shows Russian).
+    review by a native speaker.
   - The testnet split after NU8 (December 2026) makes testnet faucets unreliable; the live demo runs on
     mainnet with small amounts.
 
