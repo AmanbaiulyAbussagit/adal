@@ -173,6 +173,7 @@ def create_app(
     birthday_window: int | None = 200_000,
     repo_url: str = REPO_URL,
     default_lang: str = "ru",
+    open_registration: bool = True,
 ) -> FastAPI:
     app = FastAPI(title="Adal", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -223,6 +224,7 @@ def create_app(
             kzt=lambda zat: fmt_kzt(zat, rate),
             blocks=lambda n: fmt_blocks(t, n),
             vote_zat=VOTE_ZAT,
+            open_registration=open_registration,
         )
         response = templates.TemplateResponse(request, name, ctx, status_code=status)
         if request.query_params.get("lang") in LANGS:
@@ -462,6 +464,8 @@ def create_app(
 
     @app.get("/new", response_class=HTMLResponse)
     def new_form(request: Request):
+        if not open_registration:
+            return render(request, "new_closed.html", status=403)
         lo, hi, tip = birthday_bounds()
         form = {"birthday": str(max(lo, tip - 100)) if tip else ""}
         return render(request, "new.html", form=form, errors=[], lo=lo, hi=hi)
@@ -477,6 +481,8 @@ def create_app(
         ufvk: str = Form(""),
         birthday: str = Form(""),
     ):
+        if not open_registration:
+            return render(request, "new_closed.html", status=403)
         t = Texts(lang_of(request))
         lo, hi, _ = birthday_bounds()
         form = dict(title=title, organizer_name=organizer_name, description=description, goal=goal,

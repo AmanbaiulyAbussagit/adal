@@ -52,7 +52,7 @@ def cmd_serve(args) -> None:
     app = create_app(
         _zecd(args), Store(args.db), rates=Rates.from_env(),
         min_birthday=args.min_birthday, birthday_window=args.birthday_window or None,
-        repo_url=args.repo_url,
+        repo_url=args.repo_url, open_registration=args.registration == "open",
     )
     uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True,
                 forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"))
@@ -266,6 +266,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--birthday-window", type=int, default=int(os.environ.get("ADAL_BIRTHDAY_WINDOW", "200000")),
                    help="oldest birthday accepted for new campaigns, in blocks below the tip (0 = any)")
     s.add_argument("--repo-url", default=repo)
+    s.add_argument("--registration", choices=["open", "closed"], default=os.environ.get("ADAL_REGISTRATION", "open"),
+                   help="closed: only the operator adds campaigns (adal campaign-add); visitors cannot use /new")
     s.set_defaults(fn=cmd_serve)
 
     d = sub.add_parser("demo", help="offline demo on a simulated chain")

@@ -233,3 +233,14 @@ def test_how_page_in_three_languages(env):
     assert "How Adal works" in client.get("/how?lang=en").text
     assert "Adal қалай жұмыс істейді" in client.get("/how?lang=kk").text
     assert "Как работает Adal" in client.get("/how?lang=ru").text
+
+
+def test_closed_registration_hides_and_refuses_new_campaigns():
+    chain = FakeChain(start_height=3_700_000)
+    store = Store(":memory:")
+    seed(chain, store)
+    client = TestClient(create_app(chain, store, cache_ttl=0, birthday_window=None, open_registration=False))
+    assert 'href="/new"' not in client.get("/").text
+    assert client.get("/new").status_code == 403
+    r = client.post("/new", data={"title": "x", "ufvk": "uviewdemo1closed", "birthday": "3699990"})
+    assert r.status_code == 403 and len(store.all()) == 2

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ t.new_title }}{% endblock %}
+{% block content %}
+<section class="card prose">
+  <h1>{{ t.new_title }}</h1>
+  <p>{{ t.new_closed }}</p>
+  <p><a href="/how">{{ t.nav_how }}</a></p>
+</section>
+{% endblock %}

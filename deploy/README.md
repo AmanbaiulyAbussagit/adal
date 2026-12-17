@@ -26,3 +26,8 @@ systemctl reload caddy
 Check: `curl -s 127.0.0.1:9233/readyz` (zecd) and `curl -s 127.0.0.1:8000/healthz` (Adal).
 Back up `zecd-data/fleet/zec/wallets.d/` and `adal.db`: they hold the campaigns' viewing keys
 and page texts. Everything else is rebuilt from the chain.
+
+**Who can create campaigns.** By default anyone can register a campaign at `/new` (rate-limited, birthday
+no older than `ADAL_BIRTHDAY_WINDOW` blocks). Every campaign adds a watch-only wallet that zecd keeps
+scanning. On a small server, or for a curated list, set `Environment=ADAL_REGISTRATION=closed` in
+`adal.service` and add campaigns yourself with `python -m adal campaign-add`.

@@ -166,7 +166,7 @@ with systemd and Caddy (HTTPS) is in [deploy/README.md](deploy/README.md).
 **Configuration** (environment variables): `ADAL_ZECD_URL` (default `http://127.0.0.1:8232`),
 `ADAL_ZECD_USER`, `ADAL_ZECD_PASSWORD` or `ADAL_ZECD_PASSWORD_FILE`, `ADAL_DB` (SQLite path, default
 `adal.db`), `ADAL_RATES=off` to hide tenge amounts, `ADAL_BIRTHDAY_WINDOW` (oldest accepted birthday,
-in blocks below the tip), `ADAL_REPO_URL` (link in the footer). Serve it over HTTPS: browsers only
+in blocks below the tip), `ADAL_REPO_URL` (link in the footer), `ADAL_REGISTRATION=closed` (only the operator adds campaigns). Serve it over HTTPS: browsers only
 allow WebCrypto in a secure context.
 
 **Organizer actions** need the campaign's spending wallet. Scan the organizer QR codes with that wallet,

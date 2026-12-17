@@ -18,7 +18,7 @@
     <nav class="nav">
       <a href="/#campaigns">{{ t.nav_campaigns }}</a>
       <a href="/how">{{ t.nav_how }}</a>
-      <a class="btn btn-small" href="/new">{{ t.nav_new }}</a>
+      {% if open_registration %}<a class="btn btn-small" href="/new">{{ t.nav_new }}</a>{% endif %}
     </nav>
     <div class="langs" aria-label="{{ t.lang }}">
       {% for code, name in langs %}<a href="?lang={{ code }}" class="{{ 'on' if code == lang }}">{{ name }}</a>{% endfor %}
