@@ -164,3 +164,20 @@ def test_regtest_pay_buttons_use_real_wallets_only_on_regtest(node):
     assert http.post("/demo/pay/rt", json={"uri": claim, "organizer": True}).status_code == 200
     chain.mine()
     assert http.get("/api/c/rt").json()["campaign"]["verified"] is False  # slug rt0 != rt
+
+
+def test_regtest_demo_payments_are_capped_and_rate_limited(node):
+    chain, rpc, z = node
+    store = Store(":memory:")
+    address = z.onboard(WALLET, UFVK, 3_699_000)
+    store.add(Campaign(slug="rt1", title="Regtest", ufvk=UFVK, birthday=3_699_000, wallet=WALLET, address=address))
+    rpc.add_organizer("organizer", WALLET)
+    rpc.add_donor("donor", 10 * p.ZAT_PER_ZEC)
+    http = TestClient(create_app(z, store, cache_ttl=0, network="regtest",
+                                 regtest_payers={"donor": (z, "donor"), "organizer": (z, "organizer")}))
+    big = p.payment_uri(address, 5 * p.ZAT_PER_ZEC, None)
+    r = http.post("/demo/pay/rt1", json={"uri": big, "organizer": False})
+    assert r.status_code == 400 and "capped" in r.json()["detail"]
+    small = p.payment_uri(address, 1000, None)
+    codes = [http.post("/demo/pay/rt1", json={"uri": small, "organizer": False}).status_code for _ in range(12)]
+    assert codes[:9].count(200) == 9 and 429 in codes

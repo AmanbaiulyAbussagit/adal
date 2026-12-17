@@ -30,6 +30,7 @@ from .zecd import BackendError
 HERE = Path(__file__).parent
 BLOCK_SECONDS = 25  # Zcash block target since NU7
 VOTE_ZAT = 10_000  # 0.0001 ZEC per vote
+REGTEST_PAY_MAX_ZAT = 10_000_000  # 0.1 ZEC per demo payment on a public regtest site
 ORGANIZER_ZAT = 10_000  # 0.0001 ZEC: above the 5000-zat marginal fee, so the self-sent note stays spendable
 KZ_TZ = timezone(timedelta(hours=5))
 REPO_URL = "https://github.com/adal-zcash/adal"
@@ -188,6 +189,7 @@ def create_app(
     cache = StateCache(cache_ttl)
     create_limit = RateLimit(per_minute=5)
     request_limit = RateLimit(per_minute=60)
+    regtest_pay_limit = RateLimit(per_minute=10)
     rates = rates or Rates(enabled=False)
 
     env = templates.env
@@ -583,13 +585,20 @@ def create_app(
 
     if regtest_payers:
         @app.post("/demo/pay/{slug}")
-        def regtest_pay(slug: str, body: DemoPayIn):
-            """Pay a request from the regtest donor wallet, or from the campaign wallet for organizer actions."""
+        def regtest_pay(slug: str, body: DemoPayIn, request: Request):
+            """Pay a request from the regtest donor wallet, or from the campaign wallet for organizer actions.
+
+            Capped and rate-limited so one visitor of a public regtest demo cannot drain the shared wallets.
+            """
             c = campaign_or_404(slug)
+            if not regtest_pay_limit.allow(client_ip(request)):
+                raise HTTPException(429, "too many demo payments; try again in a minute")
             try:
                 req = p.parse_payment_uri(body.uri)
                 if not body.organizer and req.address != c.address:
                     raise p.ProtocolError("donor payments must go to this campaign")
+                if (req.amount_zat or 0) > REGTEST_PAY_MAX_ZAT:
+                    raise p.ProtocolError(f"demo payments are capped at {p.format_zec(REGTEST_PAY_MAX_ZAT)} ZEC")
                 zecd_payer, wallet = regtest_payers["organizer" if body.organizer else "donor"]
                 txid = zecd_payer.send(wallet, req.address, p.format_zec(req.amount_zat or 0), req.memo)
             except (p.ProtocolError, ValueError, KeyError) as exc:

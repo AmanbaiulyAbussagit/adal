@@ -179,8 +179,8 @@ birthday="$(curl -s "http://127.0.0.1:$((ORG_RPC + 1001))/readyz" | json 'd["wal
 echo "$birthday" > "$DIR/organizer.birthday"
 
 echo "== miner (a block every ${BLOCK_SECONDS}s)"
-launch miner bash -c "while true; do sleep $BLOCK_SECONDS; curl -s -m 60 -H 'content-type: application/json' \
-  --data-binary '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"generate\",\"params\":[1]}' http://127.0.0.1:$ZEBRA_RPC/ > /dev/null; done"
+launch miner env ZEBRA_RPC="$ZEBRA_RPC" DONOR_RPC="$DONOR_RPC" PASS_FILE="$DIR/rpc.password" \
+  BLOCK_SECONDS="$BLOCK_SECONDS" "$ROOT/scripts/regtest-miner.sh"
 
 cat <<EOF
 
