@@ -10,8 +10,9 @@ git clone <repository> /tmp/adal && /tmp/adal/deploy/install.sh adal.example.org
 ```
 
 It installs Python, git and Caddy, creates the `adal` user, prepares a mainnet watch-only zecd and starts
-both services behind HTTPS. The steps below are what it does, for a manual install. (The script has been
-syntax-checked; the manual steps were run on this project's own test node.)
+both services behind HTTPS. The steps below are what it does, for a manual install. Tested so far:
+`scripts/mainnet-setup.sh` on a fresh copy (zecd download, watch-only node, campaign onboarding on
+mainnet); the systemd and Caddy parts have not been run on a server yet.
 
 ```bash
 # as root
