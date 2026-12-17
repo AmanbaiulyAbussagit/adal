@@ -126,7 +126,8 @@ def report(st: State) -> str:
         lines.append(f"vote #{pr.pid}       {pr.question}  [{pr.status}, closes at {pr.close_height}]")
         for o in pr.options:
             mark = "  <- leading" if pr.leader == o.n else ""
-            lines.append(f"   {o.n}. {o.text:<32} {z(o.weight_zat):>14} ZEC  {o.voters} voters{mark}")
+            who = "voter" if o.voters == 1 else "voters"
+            lines.append(f"   {o.n}. {o.text:<32} {z(o.weight_zat):>14} ZEC  {o.voters} {who}{mark}")
     for s in st.spends:
         what = s.description if s.explained else ("(checking memo)" if s.explained is None else "UNEXPLAINED")
         lines.append(f"spend         -{z(s.zat)} ZEC  {what}  tx {s.txid[:16]}")
