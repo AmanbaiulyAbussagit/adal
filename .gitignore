@@ -14,3 +14,4 @@ deploy/secrets/
 rpc.password
 /zecd.toml
 *.log
+regtest-data/

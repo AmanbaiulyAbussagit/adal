@@ -171,6 +171,19 @@ with systemd and Caddy (HTTPS) is in [deploy/README.md](deploy/README.md).
 in blocks below the tip), `ADAL_REPO_URL` (link in the footer), `ADAL_REGISTRATION=closed` (only the operator adds campaigns). Serve it over HTTPS: browsers only
 allow WebCrypto in a secure context.
 
+### Option C: private regtest chain (real Zcash software, no money)
+
+```bash
+scripts/regtest-up.sh       # downloads zebrad 8.0.1 and zecd (checksums verified), starts a local chain,
+                            # a donor wallet that mined the coins and the campaign's organizer wallet
+scripts/regtest-e2e.sh      # Adal on http://127.0.0.1:8002 + the whole scenario with real transactions
+scripts/regtest-down.sh     # stop
+```
+
+Everything is real except the chain's value: Zebra validates every Orchard/Ironwood transaction and proof,
+zecd builds and scans them. The donor wallet uses the public all-"abandon" BIP-39 test mnemonic on
+purpose; never use it on mainnet.
+
 **Guide for organizers:** [English](docs/organizer-guide.md) · [Русский](docs/organizer-guide.ru.md).
 
 **Organizer actions** need the campaign's spending wallet. Scan the organizer QR codes with that wallet,
