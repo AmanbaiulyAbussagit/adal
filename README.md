@@ -169,6 +169,8 @@ with systemd and Caddy (HTTPS) is in [deploy/README.md](deploy/README.md).
 in blocks below the tip), `ADAL_REPO_URL` (link in the footer), `ADAL_REGISTRATION=closed` (only the operator adds campaigns). Serve it over HTTPS: browsers only
 allow WebCrypto in a secure context.
 
+**Guide for organizers:** [English](docs/organizer-guide.md) · [Русский](docs/organizer-guide.ru.md).
+
 **Organizer actions** need the campaign's spending wallet. Scan the organizer QR codes with that wallet,
 or pay them from a zecd spending wallet: `python -m adal pay --wallet organizer "zcash:..."`.
 
@@ -223,7 +225,8 @@ Expected: `MATCH`.
   - The donor key lives in browser storage; lose it and you cannot vote (the page offers a backup file).
   - zecd fleet mode is marked experimental by its authors.
   - The organizer's wallet must export a UFVK and pay its own address (claims, news, proposals and late
-    explanations are self-sends). Zingo, YWallet and zecd do both; Zashi has not been tested.
+    explanations are self-sends). zecd documents both; Zingo and YWallet export UFVKs, but paying their
+    own address with a memo has not been tested yet, nor has Zashi.
   - The interface is in Russian, Kazakh and English. The Kazakh text was written with AI help and needs
     review by a native speaker.
   - The testnet split after NU8 (December 2026) makes testnet faucets unreliable; the live demo runs on
