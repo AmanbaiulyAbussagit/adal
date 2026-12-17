@@ -275,3 +275,11 @@ def test_donation_proof_page(env):
     chain.mine()
     assert client.get("/api/proof", params={"t": pending}).json()["status"] == "ok"
     assert client.get("/proof").status_code == 200  # empty form
+
+
+def test_hidden_attribute_beats_component_styles():
+    """Badges set display:inline-block; without this rule "your gift" showed on every donation."""
+    from pathlib import Path
+
+    css = (Path(__file__).parent.parent / "adal" / "static" / "style.css").read_text()
+    assert "[hidden] { display: none !important; }" in css
