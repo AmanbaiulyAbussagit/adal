@@ -49,11 +49,20 @@ def cmd_serve(args) -> None:
     from .rates import Rates
     from .store import Store
 
+    backend = _zecd(args)
+    try:
+        network = backend.network()
+    except BackendError:
+        network = "main"  # node not up yet; the page shows the outage until it is
+    rates = Rates.from_env() if network == "main" else Rates(enabled=False)  # test coins have no price
+    block_seconds = args.block_seconds or (25 if network == "main" else 75)
     app = create_app(
-        _zecd(args), Store(args.db), rates=Rates.from_env(),
+        backend, Store(args.db), rates=rates,
         min_birthday=args.min_birthday, birthday_window=args.birthday_window or None,
         repo_url=args.repo_url, open_registration=args.registration == "open",
+        network=network, block_seconds=block_seconds,
     )
+    print(f"Adal on {network}net, http://{args.host}:{args.port}", flush=True)
     uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True,
                 forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"))
 
@@ -266,6 +275,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--birthday-window", type=int, default=int(os.environ.get("ADAL_BIRTHDAY_WINDOW", "200000")),
                    help="oldest birthday accepted for new campaigns, in blocks below the tip (0 = any)")
     s.add_argument("--repo-url", default=repo)
+    s.add_argument("--block-seconds", type=int, default=0,
+                   help="block target in seconds (default: 25 on mainnet, 75 on testnet)")
     s.add_argument("--registration", choices=["open", "closed"], default=os.environ.get("ADAL_REGISTRATION", "open"),
                    help="closed: only the operator adds campaigns (adal campaign-add); visitors cannot use /new")
     s.set_defaults(fn=cmd_serve)

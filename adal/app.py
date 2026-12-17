@@ -30,7 +30,7 @@ from .zecd import BackendError
 HERE = Path(__file__).parent
 BLOCK_SECONDS = 25  # Zcash block target since NU7
 VOTE_ZAT = 10_000  # 0.0001 ZEC per vote
-ORGANIZER_ZAT = 1_000  # 0.00001 ZEC for organizer self-sends
+ORGANIZER_ZAT = 10_000  # 0.0001 ZEC: above the 5000-zat marginal fee, so the self-sent note stays spendable
 KZ_TZ = timezone(timedelta(hours=5))
 REPO_URL = "https://github.com/adal-zcash/adal"
 
@@ -118,8 +118,8 @@ def fmt_short(text: str | None, head: int = 10, tail: int = 6) -> str:
     return text if len(text) <= head + tail + 1 else f"{text[:head]}…{text[-tail:]}"
 
 
-def fmt_blocks(t: Texts, blocks: int) -> str:
-    minutes = max(1, round(blocks * BLOCK_SECONDS / 60))
+def fmt_blocks(t: Texts, blocks: int, block_seconds: int = BLOCK_SECONDS) -> str:
+    minutes = max(1, round(blocks * block_seconds / 60))
     if minutes < 120:
         return t.f("blocks_minutes", m=minutes)
     return t.f("blocks_hours", h=round(minutes / 60))
@@ -174,6 +174,8 @@ def create_app(
     repo_url: str = REPO_URL,
     default_lang: str = "ru",
     open_registration: bool = True,
+    network: str = "main",
+    block_seconds: int = BLOCK_SECONDS,
 ) -> FastAPI:
     app = FastAPI(title="Adal", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -222,7 +224,8 @@ def create_app(
             demo=demo,
             repo_url=repo_url,
             kzt=lambda zat: fmt_kzt(zat, rate),
-            blocks=lambda n: fmt_blocks(t, n),
+            blocks=lambda n: fmt_blocks(t, n, block_seconds),
+            network=network,
             vote_zat=VOTE_ZAT,
             open_registration=open_registration,
         )
@@ -468,7 +471,7 @@ def create_app(
             elif action == "proposal":
                 tip = st.tip_height if st and st.tip_height else backend.chain_tip()
                 hours_value = max(1, min(24 * 60, int(hours or "24")))
-                close = int(tip) + hours_value * 3600 // BLOCK_SECONDS
+                close = int(tip) + hours_value * 3600 // block_seconds
                 opts = [o for o in (x.strip() for x in options.splitlines()) if o]
                 next_pid = 1 + max((pr.pid for pr in st.proposals), default=0) if st else 1
                 memo = p.memo_proposal(pid_value or next_pid, close, question, opts)
@@ -534,7 +537,8 @@ def create_app(
         except p.ProtocolError:
             errors.append(t.err_goal)
             goal_zat = 0
-        if not ufvk.isascii() or not ufvk.startswith(("uview1", "uviewtest1", "uviewdemo1")) or len(ufvk) > 2000:
+        ufvk_prefixes = ("uview1", "uviewtest1", "uviewregtest1", "uviewdemo1")
+        if not ufvk.isascii() or not ufvk.startswith(ufvk_prefixes) or len(ufvk) > 2000:
             errors.append(t.err_ufvk)
         elif store.by_ufvk(ufvk):
             errors.append(t.err_ufvk_used)
@@ -569,7 +573,7 @@ def create_app(
 
     @app.get("/healthz")
     def healthz():
-        return {"ok": True, "demo": demo}
+        return {"ok": True, "demo": demo, "network": network}
 
     if demo:
         @app.post("/demo/pay/{slug}")

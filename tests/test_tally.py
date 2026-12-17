@@ -76,7 +76,35 @@ def test_self_send_is_not_a_spend_or_donation(chain):
     st = state(chain)
     assert st.raised_zat == ZEC and st.spent_zat == 0 and st.fees_zat == chain.fee_zat
     assert st.is_verified("shelter") and not st.is_verified("other")
-    assert st.expected_balance_zat == st.balance_zat
+    # The 1000-zat note is dust: zecd leaves it out of the balance, and so does the check.
+    assert st.dust_zat == 1000 and st.expected_balance_zat - st.dust_zat == st.balance_zat
+    assert st.balance_checked and not st.warnings
+
+
+def test_dust_donation_cannot_fake_a_hidden_outflow(chain):
+    """Found on a real regtest chain: zecd omits notes worth <= 5000 zat from its balance.
+
+    Without accounting for that, anyone could send an honest campaign 1 zatoshi and make the page
+    accuse the organizer of a hidden withdrawal.
+    """
+    chain.receive("w", ZEC)
+    chain.receive("w", 1, "griefing")
+    chain.receive("w", 5_000, p.memo_donation(bytes(32), "tiny but honest"))
+    chain.receive("w", 5_001)
+    chain.mine()
+    st = state(chain)
+    assert st.raised_zat == ZEC + 1 + 5_000 + 5_001 and st.dust_zat == 5_001
+    assert st.balance_checked and st.hidden_outflow_zat == 0 and not st.warnings
+
+
+def test_hidden_outflow_still_caught_next_to_dust(chain):
+    chain.receive("w", ZEC)
+    chain.receive("w", 2_000)
+    chain.mine()
+    chain.hidden_spend("w", 30_000_000)
+    chain.mine()
+    st = state(chain)
+    assert st.hidden_outflow_zat == 30_000_000 + chain.fee_zat and "hidden_outflow" in st.warnings
 
 
 def test_organizer_messages_from_outside_are_ignored(chain):

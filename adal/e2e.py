@@ -27,7 +27,7 @@ from . import protocol as p
 from .zecd import BackendError, Zecd
 
 VOTE_ZAT = 10_000
-ORGANIZER_ZAT = 1_000
+ORGANIZER_ZAT = 10_000  # as in app.py: above the marginal fee, so the note stays spendable
 SEQ_EPOCH = 1_767_225_600  # 2026-01-01T00:00:00Z, as in adal.js
 
 
@@ -220,7 +220,8 @@ class LiveCheck:
                 st["raised_zat"] - base["raised_zat"] == plan.donation_zat + VOTE_ZAT,
             "spent grew by both spends": st["spent_zat"] - base["spent_zat"] == plan.spend_zat + plan.unexplained_zat,
             "fees were counted": st["fees_zat"] > base["fees_zat"],
-            "balance matches the history": st["balance_zat"] == st["expected_balance_zat"],
+            # The wallet balance leaves out notes too small to spend (dust); so does the expectation.
+            "balance matches the history": st["balance_zat"] == st["expected_balance_zat"] - st["dust_zat"],
             "no hidden outflow": st["hidden_outflow_zat"] == 0,
             "no warnings left": not st["warnings"],
         }

@@ -212,6 +212,13 @@ python -m adal e2e --site http://127.0.0.1:8000 --slug <campaign> \
 Without real ZEC the same scenario runs against `python -m adal fakezecd`, a zecd-compatible RPC server
 on the simulated chain; the test suite does this on every run (`tests/test_zecd_rpc.py`).
 
+**Real Zcash software, no money:** we ran `adal e2e` on a private regtest chain with zebrad 8.0.1 and two
+zecd 0.11.0-rc1 wallets (real Orchard/Ironwood transactions, proofs and memos). It passed every step and
+found one bug the simulator could not: zecd leaves notes worth ≤ 5000 zatoshis out of its balance, so a
+one-zatoshi donation could fake a hidden-outflow alarm. Fixed; the captured history is a regression test
+(`tests/fixtures/regtest-live.json`). Public testnet faucets were broken after NU8 at the time (one builds
+pre-NU8 transactions, the other is on a stale fork), so regtest was the free option.
+
 **Independent check on mainnet:** create a watch-only wallet from the campaign's UFVK in your own zecd,
 then `python -m adal verify --wallet <name> --ufvk <UFVK> --compare https://<host>/api/c/<slug>`.
 Expected: `MATCH`.

@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from . import protocol as p
 
 DEFAULT_FEE_ZAT = 10_000  # ZIP 317: 2 logical actions x 5000 zat
+DUST_MAX_ZAT = 5_000  # like zecd, notes worth no more than the marginal fee are left out of balances
 
 
 @dataclass
@@ -89,7 +90,7 @@ class FakeChain:
         with self._lock:
             if name in self.wallets:
                 raise BackendError(f"Wallet {name} is already loaded", -4)
-            if not ufvk.startswith(("uview1", "uviewtest1", "uviewdemo1")):
+            if not ufvk.startswith(("uview1", "uviewtest1", "uviewregtest1", "uviewdemo1")):
                 raise BackendError("Invalid viewing key for this network", -8)
             self.wallets[name] = _Wallet(name, ufvk, birthday)
 
@@ -143,7 +144,8 @@ class FakeChain:
             txid = self._txid()
             address = w.addresses[0] if w.addresses else self.new_address(wallet)
             w.entries.append(self._entry(txid, "receive", zat, address, memo, 0))
-            w.balance_zat += zat
+            if zat > DUST_MAX_ZAT:
+                w.balance_zat += zat
             return txid
 
     def self_send(self, wallet: str, zat: int, memo: str | None) -> str:
@@ -156,7 +158,7 @@ class FakeChain:
             send["fee"], send["feeZat"] = -self.fee_zat / p.ZAT_PER_ZEC, -self.fee_zat
             w.entries.append(send)
             w.entries.append(self._entry(txid, "receive", zat, address, memo, 0))
-            w.balance_zat -= self.fee_zat
+            w.balance_zat -= self.fee_zat + (zat if zat <= DUST_MAX_ZAT else 0)
             return txid
 
     def spend(self, wallet: str, to_address: str, zat: int, memo: str | None) -> str:

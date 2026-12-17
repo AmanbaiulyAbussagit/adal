@@ -75,7 +75,8 @@ are never zero, because some wallets refuse zero.
 
 - Donation: any amount to the campaign address, memo `ADAL1 D ...`.
 - Vote: at least 0.0001 ZEC to the campaign address, memo `ADAL1 V ...`.
-- Claim, news, proposal, explanation: 0.00001 ZEC from the campaign wallet to its own address.
+- Claim, news, proposal, explanation: 0.0001 ZEC from the campaign wallet to its own address. That is
+  above the 5000-zatoshi ZIP 317 marginal fee, so the note stays spendable (see the balance check).
 - Spend: the payment itself, from the campaign wallet to the recipient, memo `ADAL1 S ...`.
 
 ## 4. Rules (what `tally()` computes)
@@ -94,9 +95,13 @@ are never zero, because some wallets refuse zero.
    until an authored `E` memo names its txid. A spend whose memo the node has not fetched yet
    is *checking*, never flagged.
 5. **Balance check.** `expected = raised − spent − fees`. When nothing is unmined and every
-   memo is loaded, compare with the wallet's total balance. If the balance is lower, the
-   difference is a **hidden outflow**: money left without a readable output (for example a
-   send built without the outgoing viewing key).
+   memo is loaded, compare `expected − dust` with the wallet's total balance, where `dust` is
+   the value of every mined incoming or self-sent output worth no more than 5000 zatoshis (the
+   ZIP 317 marginal fee). zecd, like librustzcash, leaves such notes out of its balances because
+   spending one costs more than it is worth, and never selects them. If the balance is lower, the
+   difference is a **hidden outflow**: money left without a readable output (for example a send
+   built without the outgoing viewing key). This rule was found and checked on a real regtest
+   chain: without it, anyone could send an honest campaign one zatoshi and trigger a false alarm.
 6. **Proposals.** The first proposal with a given `pid` wins; later ones are duplicates. A
    vote counts if it is mined at or after the proposal's height and at or before
    `close_height`, and its choice exists. For each donor key the vote with the highest `seq`

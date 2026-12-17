@@ -11,6 +11,7 @@ from .fakechain import FakeChain
 from .store import Campaign, Store
 
 ZEC = p.ZAT_PER_ZEC
+ORGANIZER_ZAT = 10_000  # as in app.py
 VENDOR_BUILD = "u1demovendorbuild" + "7" * 50
 VENDOR_FOOD = "u1demovendorfood" + "3" * 51
 VET_TRANSPARENT = "t1DemoVetClinicTransparentAddr9"
@@ -102,7 +103,7 @@ def seed(chain: FakeChain, store: Store, lang: str = "ru") -> None:
         deadline="2027-01-31",
     )
     w, cid = honest.wallet, honest.cid
-    chain.self_send(w, 1000, p.memo_claim(honest.slug))
+    chain.self_send(w, ORGANIZER_ZAT, p.memo_claim(honest.slug))
     chain.mine()
     for n, zat, msg in [
         (1, 50_000_000, T["d1"]),
@@ -116,9 +117,9 @@ def seed(chain: FakeChain, store: Store, lang: str = "ru") -> None:
         memo = p.memo_donation(_pk(n), msg) if n else msg
         chain.receive(w, zat, memo)
         chain.mine()
-    chain.self_send(w, 1000, p.memo_news(T["news1"]))
+    chain.self_send(w, ORGANIZER_ZAT, p.memo_news(T["news1"]))
     chain.mine()
-    chain.self_send(w, 1000, p.memo_proposal(
+    chain.self_send(w, ORGANIZER_ZAT, p.memo_proposal(
         1, chain.height + 30, T["q1"], T["o1"]))
     chain.mine()
     for n, choice, seq in [(1, 2, 1), (2, 1, 1), (3, 2, 1), (4, 3, 1), (4, 2, 2), (5, 2, 1)]:
@@ -134,13 +135,13 @@ def seed(chain: FakeChain, store: Store, lang: str = "ru") -> None:
     chain.mine()
     vet_tx = chain.spend(w, VET_TRANSPARENT, 12_000_000, None)
     chain.mine(3)
-    chain.self_send(w, 1000, p.memo_explain(
+    chain.self_send(w, ORGANIZER_ZAT, p.memo_explain(
         vet_tx, None, hashlib.sha256(b"demo receipt: vet").hexdigest(),
         T["e1"]))
     chain.mine()
-    chain.self_send(w, 1000, p.memo_news(T["news2"]))
+    chain.self_send(w, ORGANIZER_ZAT, p.memo_news(T["news2"]))
     chain.mine()
-    chain.self_send(w, 1000, p.memo_proposal(
+    chain.self_send(w, ORGANIZER_ZAT, p.memo_proposal(
         2, chain.height + 2000, T["q2"], T["o2"]))
     chain.mine()
     chain.receive(w, 5_000_000, p.memo_donation(_pk(6), T["d6"]))

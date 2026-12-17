@@ -283,3 +283,13 @@ def test_hidden_attribute_beats_component_styles():
 
     css = (Path(__file__).parent.parent / "adal" / "static" / "style.css").read_text()
     assert "[hidden] { display: none !important; }" in css
+
+
+def test_testnet_banner_and_block_time():
+    chain = FakeChain(start_height=3_700_000)
+    store = Store(":memory:")
+    seed(chain, store)
+    client = TestClient(create_app(chain, store, cache_ttl=0, birthday_window=None, network="test", block_seconds=75))
+    html = client.get(f"/c/{SLUG}?lang=en").text
+    assert "Zcash testnet: the coins have no value" in html
+    assert client.get("/healthz").json()["network"] == "test"

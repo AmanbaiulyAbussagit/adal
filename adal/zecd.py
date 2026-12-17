@@ -99,6 +99,19 @@ class Zecd:
             info = self.call("getblockchaininfo", wallet=wallets[0])
         return info.get("headers") or info.get("blocks")
 
+    def network(self) -> str:
+        """"main", "test" or "regtest", as the node reports it."""
+        try:
+            info = self.call("getblockchaininfo")
+        except BackendError as exc:
+            if exc.code != -18:
+                raise
+            wallets = self.list_wallets()
+            if not wallets:
+                return "main"
+            info = self.call("getblockchaininfo", wallet=wallets[0])
+        return str(info.get("chain") or "main")
+
     def wallet_info(self, wallet: str) -> dict:
         return self.call("getwalletinfo", wallet=wallet)
 

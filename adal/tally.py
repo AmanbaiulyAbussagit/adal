@@ -21,6 +21,11 @@ from . import protocol as p
 W_SYNCING = "syncing"
 W_MEMOS_LOADING = "memos_loading"
 W_HIDDEN_OUTFLOW = "hidden_outflow"
+# zecd (like librustzcash) leaves notes worth no more than the ZIP 317 marginal fee out of its
+# balances: spending one costs more than it is worth, so coin selection never picks it. Such
+# "dust" stays in the wallet unspent; the balance check must not read it as a hidden outflow.
+# Measured on zecd 0.11.0-rc1 regtest: a 5000-zatoshi note is left out, a 5001-zatoshi note is not.
+DUST_MAX_ZAT = 5_000
 W_BALANCE_ABOVE = "balance_above_history"
 W_UNEXPLAINED = "unexplained_spends"
 W_SPOOFED = "spoofed_messages"
@@ -263,6 +268,7 @@ class State:
     expected_balance_zat: int = 0
     balance_zat: int | None = None
     hidden_outflow_zat: int = 0
+    dust_zat: int = 0  # notes too small to spend, which the wallet balance leaves out
     balance_checked: bool = False
     verified: dict[str, dict] = field(default_factory=dict)
     donations: list[DonationView] = field(default_factory=list)
@@ -332,6 +338,8 @@ def tally(
             st.organizer_txs.append(otx)
             for o in selfs:
                 any_memo_pending |= o.memo_pending
+                if not tx.pending and o.zat <= DUST_MAX_ZAT:
+                    st.dust_zat += o.zat
                 msg = p.parse_memo(o.memo)
                 otx.kinds.append(_KIND_NAMES.get(type(msg), "self"))
                 if isinstance(msg, p.Claim):
@@ -433,6 +441,8 @@ def tally(
                 st.pending_in_zat += o.zat
                 continue
             st.raised_zat += o.zat
+            if o.zat <= DUST_MAX_ZAT:
+                st.dust_zat += o.zat
             if view.kind == "vote":
                 st.votes_count += 1
             else:
@@ -508,7 +518,7 @@ def tally(
     st.balance_zat = balance_zat
     if balance_zat is not None and synced and not any_pending and not any_memo_pending:
         st.balance_checked = True
-        diff = st.expected_balance_zat - balance_zat
+        diff = st.expected_balance_zat - st.dust_zat - balance_zat
         if diff > 0:
             st.hidden_outflow_zat = diff
             st.warnings.append(W_HIDDEN_OUTFLOW)

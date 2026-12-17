@@ -45,6 +45,7 @@ what stops them, and what does not.
 | Split one donation into many keys | No gain: weight is linear in money. |
 | Inject HTML or script through a memo | All memo text is escaped by the template engine; a strict Content-Security-Policy forbids inline scripts. Tested. |
 | Flood the campaign with tiny payments | Each costs a network fee and adds to the campaign. |
+| Send one zatoshi to make an honest campaign look like it hides money | Fails: notes worth no more than the marginal fee are left out of both the wallet balance and the expected balance (found on a real regtest chain, covered by tests). |
 
 ### A dishonest or compromised Adal server
 
