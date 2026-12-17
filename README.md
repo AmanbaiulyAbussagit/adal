@@ -140,6 +140,8 @@ python3 -m venv .venv
 .venv/bin/python -m adal demo            # http://127.0.0.1:8000 (add --lang ru for Russian campaigns)
 ```
 
+Or with Docker: `docker build -t adal . && docker run --rm -p 8000:8000 adal`.
+
 A simulated chain mines a block every 4 seconds. Next to every QR code a yellow **Pay (demo)** button
 stands in for a wallet. Two campaigns are preloaded: an honest one (verified organizer, explained spends,
 a finished vote and an open vote) and one with red flags (unverified, an unexplained spend, a hidden

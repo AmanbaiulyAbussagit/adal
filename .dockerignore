@@ -1,0 +1,12 @@
+.git
+.venv
+.github
+__pycache__
+*.pyc
+*.db
+bin
+zecd-data
+rpc.password
+zecd.toml
+docs/img
+tests
