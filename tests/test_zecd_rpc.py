@@ -136,3 +136,31 @@ def test_fixture_roundtrip(node, tmp_path):
                 "donations_count", "votes_count", "verified", "warnings"):
         assert again[key] == st[key], key
     assert ORGANIZER_ZAT and fx["history"]
+
+
+def test_regtest_pay_buttons_use_real_wallets_only_on_regtest(node):
+    chain, rpc, z = node
+    store = Store(":memory:")
+    address = z.onboard(WALLET, UFVK, 3_699_000)
+    store.add(Campaign(slug="rt", title="Regtest", ufvk=UFVK, birthday=3_699_000, wallet=WALLET, address=address))
+    rpc.add_organizer("organizer", WALLET)
+    rpc.add_donor("donor", 1 * p.ZAT_PER_ZEC)
+    payers = {"donor": (z, "donor"), "organizer": (z, "organizer")}
+    with pytest.raises(ValueError):
+        create_app(z, store, network="main", regtest_payers=payers)
+    http = TestClient(create_app(z, store, cache_ttl=0, network="regtest", regtest_payers=payers))
+    pk = p.b64url_encode(bytes(range(32)))
+    req = http.post("/api/c/rt/request", json={"type": "donation", "amount": "0.01", "pk": pk}).json()
+    assert 'data-action="demo-pay"' in http.get("/c/rt").text
+    r = http.post("/demo/pay/rt", json={"uri": req["uri"], "organizer": False})
+    assert r.status_code == 200 and len(r.json()["txid"]) == 64
+    chain.mine()
+    assert http.get("/api/c/rt").json()["state"]["raised_zat"] == 1_000_000
+    # Donor payments may only go to the campaign itself.
+    stray = p.payment_uri("u1somebodyelse0000000000000000", 1000, None)
+    assert http.post("/demo/pay/rt", json={"uri": stray, "organizer": False}).status_code == 400
+    # Organizer actions pay from the campaign wallet.
+    claim = p.payment_uri(address, 10_000, p.memo_claim("rt0"))
+    assert http.post("/demo/pay/rt", json={"uri": claim, "organizer": True}).status_code == 200
+    chain.mine()
+    assert http.get("/api/c/rt").json()["campaign"]["verified"] is False  # slug rt0 != rt

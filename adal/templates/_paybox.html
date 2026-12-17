@@ -6,7 +6,7 @@
   <dt>{{ t.amount }}</dt><dd><code class="pay-amount"></code> ZEC</dd>
   <dt>{{ t.memo }}</dt><dd><code class="pay-memo"></code> <button class="link" type="button" data-copy=".pay-memo">{{ t.copy }}</button></dd>
 </dl>
-{% if demo %}
+{% if pay_demo %}
 <p><button class="btn btn-demo" type="button" data-action="demo-pay">{{ t.demo_pay }}</button></p>
 <p class="small muted demo-status" data-paid="{{ t.demo_paid }}">{{ t.demo_pay_d }}</p>
 {% endif %}

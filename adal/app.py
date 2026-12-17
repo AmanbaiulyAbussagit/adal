@@ -176,7 +176,12 @@ def create_app(
     open_registration: bool = True,
     network: str = "main",
     block_seconds: int = BLOCK_SECONDS,
+    regtest_payers: dict[str, tuple[Any, str | None]] | None = None,
 ) -> FastAPI:
+    """`regtest_payers` ({"donor": (zecd, wallet), "organizer": (zecd, wallet)}) lets the demo buttons pay
+    with real zecd wallets. It is refused on any network but regtest, where coins have no value."""
+    if regtest_payers and network != "regtest":
+        raise ValueError("paying from server-side wallets is only allowed on regtest")
     app = FastAPI(title="Adal", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
@@ -228,6 +233,7 @@ def create_app(
             network=network,
             vote_zat=VOTE_ZAT,
             open_registration=open_registration,
+            pay_demo=demo or bool(regtest_payers),
         )
         response = templates.TemplateResponse(request, name, ctx, status_code=status)
         if request.query_params.get("lang") in LANGS:
@@ -574,6 +580,24 @@ def create_app(
     @app.get("/healthz")
     def healthz():
         return {"ok": True, "demo": demo, "network": network}
+
+    if regtest_payers:
+        @app.post("/demo/pay/{slug}")
+        def regtest_pay(slug: str, body: DemoPayIn):
+            """Pay a request from the regtest donor wallet, or from the campaign wallet for organizer actions."""
+            c = campaign_or_404(slug)
+            try:
+                req = p.parse_payment_uri(body.uri)
+                if not body.organizer and req.address != c.address:
+                    raise p.ProtocolError("donor payments must go to this campaign")
+                zecd_payer, wallet = regtest_payers["organizer" if body.organizer else "donor"]
+                txid = zecd_payer.send(wallet, req.address, p.format_zec(req.amount_zat or 0), req.memo)
+            except (p.ProtocolError, ValueError, KeyError) as exc:
+                raise HTTPException(400, str(exc)) from exc
+            except BackendError as exc:
+                raise HTTPException(503, str(exc)) from exc
+            cache.drop(c.slug)
+            return {"txid": txid}
 
     if demo:
         @app.post("/demo/pay/{slug}")

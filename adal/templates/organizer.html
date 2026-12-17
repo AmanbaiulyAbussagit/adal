@@ -25,7 +25,7 @@
         {% if result.self_send %}<p class="small muted">{{ t.self_send_note }}</p>{% endif %}
         <p class="small">{{ t.org_cli }}</p>
         <pre><code>adal pay --wallet organizer "{{ result.uri }}"</code></pre>
-        {% if demo %}
+        {% if pay_demo %}
         <p><button class="btn btn-demo" type="button" data-action="demo-org-pay" data-slug="{{ c.slug }}" data-uri="{{ result.uri }}">{{ t.demo_pay }}</button></p>
         <p class="small muted demo-status" data-paid="{{ t.demo_paid }}">{{ t.demo_pay_d }}</p>
         {% endif %}

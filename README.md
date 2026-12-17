@@ -181,7 +181,10 @@ scripts/regtest-down.sh     # stop
 ```
 
 Everything is real except the chain's value: Zebra validates every Orchard/Ironwood transaction and proof,
-zecd builds and scans them. The donor wallet uses the public all-"abandon" BIP-39 test mnemonic on
+zecd builds and scans them. On regtest the site's "Pay (demo)" buttons pay with the donor and campaign
+wallets (`adal serve --regtest-pay`, refused on any other network), so you can click through donations,
+votes and organizer actions with real transactions. The same setup runs in a free Hugging Face Space:
+`deploy/hf-space/publish.sh https://huggingface.co/spaces/<user>/<space>`. The donor wallet uses the public all-"abandon" BIP-39 test mnemonic on
 purpose; never use it on mainnet.
 
 **Guide for organizers:** [English](docs/organizer-guide.md) · [Русский](docs/organizer-guide.ru.md).
