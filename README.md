@@ -1,13 +1,29 @@
-# Adal — honest fundraising on Zcash
+# Adal — fundraisers that cannot fake their books
 
-**Who gave stays private. How much was raised, where it went and what donors decided: anyone can check.**
+**Private donors, public money.** Who gave stays private. How much came in, where every coin went and
+what donors decided can be checked by anyone, against the Zcash blockchain, without trusting the organizer
+or our server.
 
-*Adal* (адал) is Kazakh for "honest". Adal turns one Zcash wallet into a public fundraiser. The organizer
-publishes the wallet's viewing key; donors pay from any Zcash wallet with a QR code; every donation, spend
-and donor vote is recomputed from the chain by anyone, with no trusted server.
+*Adal* (адал) is Kazakh for "honest". The organizer publishes the campaign wallet's viewing key; donors
+pay from any Zcash wallet with a QR code; the page, the report and every vote are recomputed from the chain.
 
-> Сборы, где донор остаётся анонимным, а каждый тенге — на виду. Организатор публикует ключ просмотра,
-> доноры платят любым кошельком Zcash, траты и голосование доноров проверяет кто угодно.
+**What a page built on a viewing key alone would not give you, and Adal does:**
+
+- **Hidden withdrawals are caught.** Money that leaves without a readable record (a send built without the
+  outgoing viewing key) breaks the balance check, and the page shows *hidden outflow: X ZEC* in red.
+- **Every spend must be explained**, in its own memo with a receipt hash; a silent spend turns red until an
+  explanation follows, and the delay stays visible.
+- **Organizer messages cannot be forged.** Claims, news, votes and explanations count only in transactions
+  that spend the campaign's own notes; anyone else's memo is flagged as spoofed.
+- **Donor votes cannot be forged either**: Ed25519 signatures over the campaign ID, weighted by what each
+  donor key gave, newest vote per key wins.
+- **The report writes itself**: a printable report and a CSV ledger that balances to the last zatoshi
+  (income − spends − fees = balance), plus an RSS feed for the organizer's Telegram channel.
+- **Don't trust us**: `adal verify --compare` recomputes everything from your own node and prints MATCH or
+  MISMATCH. `adal e2e` runs the whole scenario with two real wallets against a live site.
+
+> Сборы, которые нельзя подделать. Донор остаётся анонимным, а каждый тенге на виду: скрытый вывод денег
+> и траты без пояснения сразу видны, голоса доноров подписаны, отчёт для проверки строится сам.
 
 **Category:** IV. Governance & Coordination (Collective Resource Allocation)
 
@@ -52,7 +68,9 @@ want privacy and proof; journalists and regulators who want to check.
 5. The organizer opens a vote ("what should we buy first?"). Donors vote from their wallet with a signed
    memo; a vote weighs what that donor key gave. The tally is public and cannot be forged by anyone,
    including the server.
-6. Anyone can recompute the page from the UFVK with their own node: `adal verify --compare`.
+6. The organizer prints the report (or saves it as PDF) and gives the CSV ledger to an accountant; both
+   come from the same computation as the page.
+7. Anyone can recompute the page from the UFVK with their own node: `adal verify --compare`.
 
 ## 3. Zcash Integration
 
