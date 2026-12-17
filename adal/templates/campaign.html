@@ -20,6 +20,7 @@
       {% for para in c.description.split('\n') if para.strip() %}<p>{{ para }}</p>{% endfor %}
     </section>
     {% endif %}
+    <a class="btn mobile-donate" href="#donate">{{ t.donate }}</a>
     <div id="live" data-src="/c/{{ c.slug }}/live" data-every="{{ 4000 if demo else 10000 }}">
       {% include "_live.html" %}
     </div>
