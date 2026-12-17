@@ -3,6 +3,16 @@
 Tested layout: Ubuntu 24.04, 1 vCPU, 1 GB RAM. zecd runs as a light client (zec.rocks), so no
 full node and no large disk are needed. The server holds **viewing keys only**.
 
+**One command** (as root, after the domain's DNS record points at the server):
+
+```bash
+git clone <repository> /tmp/adal && /tmp/adal/deploy/install.sh adal.example.org <repository> [open|closed]
+```
+
+It installs Python, git and Caddy, creates the `adal` user, prepares a mainnet watch-only zecd and starts
+both services behind HTTPS. The steps below are what it does, for a manual install. (The script has been
+syntax-checked; the manual steps were run on this project's own test node.)
+
 ```bash
 # as root
 apt-get install -y python3-venv git curl
