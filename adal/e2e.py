@@ -174,7 +174,7 @@ class LiveCheck:
         pid = max([x["pid"] for x in st["proposals"]] + [0]) + 1
         close = (st["tip_height"] or 0) + plan.close_blocks
         organizer_pay("proposal", address, ORGANIZER_ZAT, p.memo_proposal(
-            pid, close, "Live check: does Adal work on mainnet?", ["Yes", "No"]))
+            pid, close, "Live check: does Adal work on this chain?", ["Yes", "No"]))
         self.wait(f"proposal #{pid} open", lambda d: any(
             x["pid"] == pid and x["status"] == "open" for x in d["state"]["proposals"]))
 
