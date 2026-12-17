@@ -27,9 +27,9 @@ pay from any Zcash wallet with a QR code; the page, the report and every vote ar
 
 **Category:** IV. Governance & Coordination (Collective Resource Allocation)
 
-| Honest campaign | Campaign with red flags |
-| --- | --- |
-| ![Campaign page](docs/img/campaign.png) | ![Red flags](docs/img/red-flags.png) |
+| Honest campaign | Campaign with red flags | Report |
+| --- | --- | --- |
+| ![Campaign page](docs/img/campaign.png) | ![Red flags](docs/img/red-flags.png) | ![Report](docs/img/report.png) |
 
 ## 1. Team
 
@@ -85,6 +85,18 @@ want privacy and proof; journalists and regulators who want to check.
 | ZIP 302 memos | An append-only message log. Organizer messages count only in transactions that spend the campaign's notes, so only the key holder can write them. |
 | Diversified unified addresses | The watch-only node derives the campaign address from the viewing key. |
 | [zecd](https://zecd.org) 0.11.0-rc1 | Watch-only wallets in fleet mode (one per campaign, added at runtime), light client against zec.rocks, ready for NU8. |
+
+```mermaid
+flowchart LR
+  D["Donor's wallet<br/>(Zashi, Zingo, ...)"] -->|"ZIP 321 QR: donation or signed vote in the memo"| A[("Campaign account<br/>Orchard, organizer holds the spending key")]
+  A -->|"spend + memo: explanation, receipt hash"| R["Supplier"]
+  A -->|"self-send: claim, news, proposal, late explanation"| A
+  A -.->|"UFVK (viewing only)"| Z["zecd watch-only wallet<br/>(fleet, light client)"]
+  Z --> T["Adal tally:<br/>accounting, balance check, votes"]
+  T --> P["Page · report · CSV · RSS · JSON"]
+  A -.->|"same UFVK"| V["Anyone's own node:<br/>adal verify --compare"]
+  V -->|"MATCH / MISMATCH"| P
+```
 
 The full message format is in [docs/protocol.md](docs/protocol.md), with test vectors.
 
