@@ -35,7 +35,9 @@ pay from any Zcash wallet with a QR code; the page, the report and every vote ar
 
 ## 1. Team
 
-- Name: _to be filled in_ — Role: _to be filled in_
+- Name: Amanbaiuly Abussagit — Role: development lead: directed and reviewed the AI-assisted development
+- Name: Bissen Abilmansur — Role: testing
+- Name: Kunsakov Ansar — Role: infrastructure
 
 **Work before the event and AI use.** The rules allow starting early. The first version of Adal was built
 on 16–18 December 2026, before the event opened, and is extended during Build Weekend; the commit history
