@@ -10,3 +10,9 @@ rpc.password
 zecd.toml
 docs/img
 tests
+
+regtest-data
+deploy/secrets
+.env
+*.log
+*.db-*

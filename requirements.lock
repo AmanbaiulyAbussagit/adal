@@ -22,7 +22,7 @@ pydantic-core==2.50.5
 pygments==2.21.0
 pytest==9.2.0
 python-multipart==0.0.34
-qrcode==8.3
+mnemonic==0.21
 starlette==1.10.0
 typing-extensions==4.16.0
 typing-inspection==0.4.5

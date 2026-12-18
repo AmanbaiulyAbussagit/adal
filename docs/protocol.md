@@ -114,7 +114,7 @@ donation over many keys, and donor keys are free to create.
 
 ## 5. Donation proofs (selective disclosure)
 
-A donor can show one person, and nobody else, that a donation was theirs. The browser signs with the
+A donor can share evidence of control of a key tagged in a donation. Tokens are transferable and not proof of payer identity. The browser signs with the
 donor key:
 
 ```

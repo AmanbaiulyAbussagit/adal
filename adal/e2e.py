@@ -1,14 +1,14 @@
 """Live end-to-end check of an Adal site with real wallets.
 
     python -m adal e2e --site http://127.0.0.1:8000 --slug my-campaign \\
-        --organizer-url http://127.0.0.1:8232 --organizer-wallet organizer \\
+        --zecd-url http://127.0.0.1:8232 --organizer-wallet organizer \\
         --donor-url http://127.0.0.1:8242 --donor-wallet donor --yes
 
 The organizer wallet must be the spending wallet of the campaign's viewing key;
 the donor wallet is any other funded wallet. Each step pays through zecd and
 then waits until the site's public JSON shows the result, so the whole path is
-checked: wallet -> chain -> watch-only zecd -> tally -> page. It spends real but
-tiny amounts; spends go back to the donor wallet.
+checked: wallet -> chain -> watch-only zecd -> tally -> page. Only valueless regtest coins are used;
+spends go back to the donor wallet.
 """
 
 from __future__ import annotations

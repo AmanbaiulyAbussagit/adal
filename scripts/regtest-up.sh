@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # A private Zcash chain with real software, to try Adal end to end without any money:
 #   zebrad 8.0.1 in regtest mode (proof of work off, blocks mined on demand),
-#   a donor zecd restored from the public all-"abandon" BIP-39 test mnemonic, which owns the coinbase,
+#   a donor zecd generated locally, which owns the coinbase,
 #   an organizer zecd: the campaign's spending wallet, plus fleet watch-only wallets for the site,
 #   a miner that adds a block every REGTEST_BLOCK_SECONDS (default 10).
-# Regtest coins have no value; the test mnemonic is public on purpose.
 #
 #   scripts/regtest-up.sh [DIR]          start (or resume) everything; DIR defaults to ./regtest-data
 #   scripts/regtest-down.sh [DIR]        stop it
@@ -20,7 +19,6 @@ ZEBRA_P2P="${ZEBRA_P2P_PORT:-18344}"
 ORG_RPC="${ORGANIZER_RPC_PORT:-28232}"
 DONOR_RPC="${DONOR_RPC_PORT:-28242}"
 BLOCK_SECONDS="${REGTEST_BLOCK_SECONDS:-10}"
-MNEMONIC="abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
 export ZECD_REGTEST_NU63_HEIGHT=8   # must match the NU6.3 height in zebrad.toml below
 
 cd "$ROOT"
@@ -53,9 +51,64 @@ wait_for() {  # description, command... (retries for up to 2 minutes; functions 
 zebra_up() { zebra getblockcount '[]' | grep -q '"result"'; }
 zecd_synced() { zecd_rpc "$1" waitforsync '[1000]' | grep -q '"synced":true'; }
 
+write_zecd_toml() {  # dir, wallet, rpc port, health port, extra
+  cat > "$1/zecd.toml" <<EOF
+network = "regtest"
+datadir = "$1"
+default_wallet = "$2"
+
+[wallets.$2]
+dir = "$1/$2"
+
+[backend]
+server = "zebra://127.0.0.1:$ZEBRA_RPC"
+
+[rpc]
+bind = "127.0.0.1"
+port = $3
+user = "zec"
+password_file = "$DIR/rpc.password"
+
+[keys]
+auto_unlock = true
+
+[sync]
+interval_secs = 2
+
+[health]
+enabled = true
+bind = "127.0.0.1"
+port = $4
+
+[spend]
+trusted_confirmations = 1
+untrusted_confirmations = 1
+target_note_count = 4
+min_split_output_value = 400000
+$5
+EOF
+}
+
+echo "== donor zecd (local keys, owns the coinbase)"
+PY="${PYTHON:-.venv/bin/python}"
+[ -x "$PY" ] || PY=python3
+if [ ! -f "$DIR/donor/default/keys.toml" ]; then
+  write_zecd_toml "$DIR/donor" default "$DONOR_RPC" $((DONOR_RPC + 1001)) '
+[pools]
+enabled = ["sapling", "orchard"]
+default_receivers = ["orchard"]
+transparent = true'
+  # The node needs a mining address before zecd can initialize. Keep the
+  # ephemeral restoration phrase out of arguments, environment and logs.
+  set +x
+  phrase="$("$PY" -c 'from mnemonic import Mnemonic; print(Mnemonic("english").generate(256))')"
+  MINER_TADDR="$(printf '%s\n' "$phrase" | "$ZECD" --conf /dev/null --regtest derive-address --mnemonic \
+    --address-type transparent --index 0 2>/dev/null | tail -1)"
+else
+  MINER_TADDR="$("$ZECD" --conf "$DIR/donor/zecd.toml" --regtest derive-address \
+    --address-type transparent --index 0 2>/dev/null | tail -1)"
+fi
 echo "== zebrad (regtest)"
-MINER_TADDR="$(ZECD_MNEMONIC="$MNEMONIC" "$ZECD" --conf /dev/null --regtest derive-address --mnemonic \
-  --address-type transparent --index 0 2>/dev/null | tail -1)"
 cat > "$DIR/zebrad.toml" <<EOF
 # Same schedule as zecd's own regtest harness: NU5/NU6 from genesis, NU6.1/6.2 at 4, NU6.3 at 8.
 [network]
@@ -103,52 +156,9 @@ if [ "$height" -lt 130 ]; then
   zebra generate "[$((130 - height))]" > /dev/null   # 20 coinbases for the donor + 110 to mature them
 fi
 
-write_zecd_toml() {  # dir, wallet, rpc port, health port, extra
-  cat > "$1/zecd.toml" <<EOF
-network = "regtest"
-datadir = "$1"
-default_wallet = "$2"
-
-[wallets.$2]
-dir = "$1/$2"
-
-[backend]
-server = "zebra://127.0.0.1:$ZEBRA_RPC"
-
-[rpc]
-bind = "127.0.0.1"
-port = $3
-user = "zec"
-password_file = "$DIR/rpc.password"
-
-[keys]
-auto_unlock = true
-
-[sync]
-interval_secs = 2
-
-[health]
-enabled = true
-bind = "127.0.0.1"
-port = $4
-
-[spend]
-trusted_confirmations = 1
-untrusted_confirmations = 1
-target_note_count = 4
-min_split_output_value = 400000
-$5
-EOF
-}
-
-echo "== donor zecd (test mnemonic, owns the coinbase)"
-if [ ! -f "$DIR/donor/default/keys.toml" ]; then
-  write_zecd_toml "$DIR/donor" default "$DONOR_RPC" $((DONOR_RPC + 1001)) '
-[pools]
-enabled = ["sapling", "orchard"]
-default_receivers = ["orchard"]
-transparent = true'
-  echo "$MNEMONIC" | "$ZECD" --conf "$DIR/donor/zecd.toml" --regtest init --restore --birthday 2 > "$DIR/donor-init.log" 2>&1
+if [ -n "${phrase:-}" ]; then
+  printf '%s\n' "$phrase" | "$ZECD" --conf "$DIR/donor/zecd.toml" --regtest init --restore --birthday 2 >/dev/null 2>&1
+  unset phrase
 fi
 launch donor "$ZECD" --conf "$DIR/donor/zecd.toml" --regtest
 wait_for "donor zecd" zecd_synced "$DONOR_RPC"
@@ -170,7 +180,7 @@ if [ ! -f "$DIR/organizer/organizer/keys.toml" ]; then
   write_zecd_toml "$DIR/organizer" organizer "$ORG_RPC" $((ORG_RPC + 1001)) '
 [fleet]
 enabled = true'
-  "$ZECD" --conf "$DIR/organizer/zecd.toml" --regtest init --wallet organizer > "$DIR/organizer/SECRET-init.txt" 2>&1
+  "$ZECD" --conf "$DIR/organizer/zecd.toml" --regtest init --wallet organizer >/dev/null 2>&1
   "$ZECD" --conf "$DIR/organizer/zecd.toml" --regtest export-ufvk --wallet organizer > "$DIR/organizer.ufvk" 2>/dev/null
 fi
 launch organizer "$ZECD" --conf "$DIR/organizer/zecd.toml" --regtest

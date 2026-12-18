@@ -103,7 +103,7 @@ class FakeZecd:
     def rpc_getblockchaininfo(self, wallet, params):
         self._resolve(wallet)
         h = self.chain.height
-        return {"chain": "main", "blocks": h, "headers": h, "bestblockhash": "00" * 32}
+        return {"chain": "regtest", "blocks": h, "headers": h, "bestblockhash": "00" * 32}
 
     def rpc_getblockcount(self, wallet, params):
         self._resolve(wallet)
@@ -159,7 +159,7 @@ class FakeZecd:
 
     def rpc_validateaddress(self, wallet, params):
         address = params[0] if params else ""
-        return {"isvalid": bool(p._ADDRESS_RE.match(address or "")), "address": address}
+        return {"isvalid": bool(p._ADDRESS_RE.fullmatch(address or "")), "address": address}
 
     # -- history and balance -------------------------------------------------
 

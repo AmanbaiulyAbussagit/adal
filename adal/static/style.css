@@ -438,3 +438,5 @@ main > section.card:first-child { margin-top: 28px; }
 .how-part li { margin: .45em 0; }
 .how-part.wide > * { max-width: 760px; }
 @media (max-width: 860px) { .prose.how { grid-template-columns: 1fr; gap: 32px; } .prose.how > .lead { margin-top: -16px; } }
+/* Preserve crisp modules on high-density signed vote codes, including mobile. */
+img.qr { image-rendering: pixelated; width: min(100%, 340px); max-height: none; }

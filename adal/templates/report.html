@@ -2,6 +2,8 @@
 {% block title %}{{ t.report_title }} · {{ c.title }}{% endblock %}
 {% block head %}<link rel="alternate" type="application/atom+xml" title="{{ c.title }}" href="/c/{{ c.slug }}/feed.xml">{% endblock %}
 {% block content %}
+{% if rate_source %}<p class="small muted">{{ t.quote_notice }} · {{ rate_source }}</p>{% endif %}
+
 <article class="report">
   <p class="no-print"><a href="/c/{{ c.slug }}">{{ t.back }}</a></p>
   <header class="report-head">

@@ -31,7 +31,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from urllib.parse import parse_qsl, quote, unquote
+from urllib.parse import quote
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -52,7 +52,7 @@ _SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$")
 _INT_RE = re.compile(r"^[1-9][0-9]{0,8}$")
 _B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
-_ADDRESS_RE = re.compile(r"^[A-Za-z0-9]{20,}$")
+_ADDRESS_RE = re.compile(r"(?:u(?:test|regtest)?1|zs1|ztestsapling1|zregtestsapling1|t[13m2])[A-Za-z0-9]{18,500}")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -485,7 +485,7 @@ def format_zec(zat: int) -> str:
 def parse_zec(text: str) -> int:
     """Decimal ZEC (up to 8 places) to zatoshi."""
     text = text.strip()
-    if not re.match(r"^[0-9]+(\.[0-9]{1,8})?$", text):
+    if len(text) > 64 or not re.match(r"^[0-9]+(\.[0-9]{1,8})?$", text):
         raise ProtocolError("bad amount")
     try:
         zat = int(Decimal(text) * ZAT_PER_ZEC)
@@ -502,7 +502,7 @@ def payment_uri(address: str, amount_zat: int | None = None, memo: str | None = 
     Only address, amount and memo are used: the Applied Zcash survey found
     wallets that ignore or reject extra payments and parameters.
     """
-    if not _ADDRESS_RE.match(address):
+    if not _ADDRESS_RE.fullmatch(address):
         raise ProtocolError("bad address")
     if memo and address[0] == "t":
         raise ProtocolError("a transparent address cannot receive a memo")
@@ -525,21 +525,30 @@ class PaymentRequest:
 
 def parse_payment_uri(uri: str) -> PaymentRequest:
     """Parse a single-payment ZIP 321 URI (used by the demo chain and tests)."""
-    if not uri.startswith("zcash:"):
-        raise ProtocolError("not a zcash: URI")
-    body = uri[len("zcash:"):]
-    address, _, query = body.partition("?")
-    address = unquote(address)
-    amount = memo = None
-    for key, value in parse_qsl(query, keep_blank_values=True):
-        if key == "amount":
-            amount = parse_zec(value)
-        elif key == "memo":
-            memo = b64url_decode(value).decode("utf-8")
-        elif key.startswith("req-"):
-            raise ProtocolError(f"unsupported required parameter {key}")
-    if not address:
-        raise ProtocolError("missing address")
+    # Deliberately accept only the unambiguous single-payment subset we emit.
+    # General URL decoders accept escapes in amounts and silently merge fields.
+    if not uri.startswith("zcash:") or len(uri) > 2048:
+        raise ProtocolError("invalid Zcash request")
+    address, sep, query = uri[6:].partition("?")
+    fields: dict[str, str] = {}
+    for item in query.split("&") if sep else ():
+        key, eq, value = item.partition("=")
+        if not eq or key not in {"amount", "memo"} or key in fields or not value:
+            raise ProtocolError("unsupported or duplicate payment field")
+        fields[key] = value
+    amount = None
+    if "amount" in fields:
+        raw = fields["amount"]
+        if raw != raw.strip():
+            raise ProtocolError("bad amount")
+        amount = parse_zec(raw)
+    memo = None
+    if "memo" in fields:
+        try:
+            memo = b64url_decode(fields["memo"]).decode("utf-8")
+        except UnicodeError as exc:
+            raise ProtocolError("expected a UTF-8 memo") from exc
+    payment_uri(address, amount, memo)  # same structural checks in both directions
     return PaymentRequest(address, amount, memo)
 
 

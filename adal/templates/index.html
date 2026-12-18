@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ t.hero_title }}{% endblock %}
 {% block content %}
+{% if rate_source %}<p class="small muted">{{ t.quote_notice }} · {{ rate_source }}</p>{% endif %}
+
 {% from "_macros.html" import books, icon with context %}
 <section class="hero">
   <div class="hero-row">

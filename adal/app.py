@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import threading
 import time
 from dataclasses import dataclass
@@ -12,8 +11,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import qrcode
-import qrcode.image.svg
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -25,7 +22,8 @@ from . import report
 from .i18n import LANG_NAMES, LANGS, Texts
 from .rates import Rates
 from .store import Campaign, Store, slugify
-from .tally import State, tally
+from .tally import State
+from .verification import snapshot
 from .zecd import BackendError
 
 HERE = Path(__file__).parent
@@ -102,7 +100,7 @@ def fmt_zec(zat: int | None) -> str:
 
 
 def fmt_kzt(zat: int | None, rate: Decimal | None) -> str:
-    if zat is None or rate is None:
+    if zat is None or rate is None or not rate.is_finite() or rate <= 0:
         return ""
     tenge = int(Decimal(zat) / p.ZAT_PER_ZEC * rate)
     return "≈ " + f"{tenge:,}".replace(",", " ") + " ₸"
@@ -131,16 +129,6 @@ def percent(part: int, whole: int) -> int:
     if whole <= 0:
         return 0
     return max(0, min(100, round(100 * part / whole)))
-
-
-def qr_svg(data: str) -> bytes:
-    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=2)
-    qr.add_data(data)
-    qr.make(fit=True)
-    img = qr.make_image(image_factory=qrcode.image.svg.SvgPathFillImage)
-    buf = io.BytesIO()
-    img.save(buf)
-    return buf.getvalue()
 
 
 class PaymentRequestIn(BaseModel):
@@ -184,6 +172,8 @@ def create_app(
     with real zecd wallets. It is refused on any network but regtest, where coins have no value."""
     if regtest_payers and network != "regtest":
         raise ValueError("paying from server-side wallets is only allowed on regtest")
+    if demo:
+        network = "simulation"
     app = FastAPI(title="Adal", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
@@ -200,7 +190,7 @@ def create_app(
     env.globals["percent"] = percent
     # Changes with the stylesheet and script, so browsers never mix a new page with an old cached asset.
     env.globals["asset_v"] = hashlib.sha256(b"".join(
-        (HERE / "static" / name).read_bytes() for name in ("style.css", "adal.js"))).hexdigest()[:10]
+        (HERE / "static" / name).read_bytes() for name in ("style.css", "adal.js", "qrcode.js"))).hexdigest()[:10]
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -209,6 +199,8 @@ def create_app(
             "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
+        if not request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
@@ -234,6 +226,8 @@ def create_app(
             langs=[(code, LANG_NAMES[code]) for code in LANGS],
             demo=demo,
             repo_url=repo_url,
+            rate_source=(t.manual_rate if rates.fixed else f"CoinGecko · {fmt_time(rates.updated_at)} UTC+5")
+            if rate else None,
             kzt=lambda zat: fmt_kzt(zat, rate),
             blocks=lambda n: fmt_blocks(t, n, block_seconds),
             network=network,
@@ -261,21 +255,10 @@ def create_app(
             if st is not None:
                 return st, None
             try:
-                sync = backend.sync(c.wallet)
-                history = backend.history(c.wallet)
-                balance = backend.balance_zat(c.wallet)
+                st = snapshot(backend, c.wallet, c.cid, [c.address])
             except BackendError:
                 last = cache.last(c.slug)
                 return last, ("node_down" if last else "node_down_empty")
-            st = tally(
-                history,
-                cid=c.cid,
-                tip_height=sync.get("height"),
-                own_addresses=[c.address],
-                balance_zat=balance,
-                enhanced_through=sync.get("enhanced_through"),
-                synced=bool(sync.get("synced", True)),
-            )
             cache.put(c.slug, st)
             return st, None
 
@@ -310,6 +293,7 @@ def create_app(
         c = campaign_or_404(slug)
         st, err = load_state(c)
         return {
+            "network": "simulation" if demo else network,
             "campaign": {
                 "slug": c.slug,
                 "title": c.title,
@@ -438,13 +422,6 @@ def create_app(
             raise HTTPException(400, str(exc)) from exc
         return {"memo": memo, "uri": uri, "amount": p.format_zec(amount), "address": c.address}
 
-    @app.get("/qr.svg")
-    def qr(d: str):
-        if len(d) > 2000 or not d.startswith("zcash:"):
-            raise HTTPException(400, "bad QR payload")
-        return Response(qr_svg(d), media_type="image/svg+xml",
-                        headers={"Cache-Control": "public, max-age=86400"})
-
     # -- organizer tools ---------------------------------------------------------
 
     @app.get("/c/{slug}/organizer", response_class=HTMLResponse)
@@ -482,6 +459,8 @@ def create_app(
                 memo = p.memo_news(text)
             elif action == "proposal":
                 tip = st.tip_height if st and st.tip_height else backend.chain_tip()
+                if err or not isinstance(tip, int) or tip <= 0 or (st and not st.synced):
+                    raise BackendError("waiting for a synchronized block height")
                 hours_value = max(1, min(24 * 60, int(hours or "24")))
                 close = int(tip) + hours_value * 3600 // block_seconds
                 opts = [o for o in (x.strip() for x in options.splitlines()) if o]
@@ -489,6 +468,8 @@ def create_app(
                 memo = p.memo_proposal(pid_value or next_pid, close, question, opts)
             elif action == "spend":
                 to_address = recipient.strip()
+                if not demo and backend.validate_address(to_address).get("isvalid") is not True:
+                    raise p.ProtocolError("invalid address for this network")
                 zat = p.parse_zec(amount)
                 memo = p.memo_spend(pid_value, receipt.strip().lower() or None, text)
             elif action == "explain":

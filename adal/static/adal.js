@@ -80,21 +80,36 @@
   }
 
   // -- payment requests -------------------------------------------------------------
-  async function requestPayment(slug, body) {
-    const r = await fetch("/api/c/" + encodeURIComponent(slug) + "/request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
-    return data;
+  // The entire donor request stays in this tab until the wallet is opened
+  // or the user explicitly submits a valueless demo payment.
+  function requestPayment(body) {
+    const address = donate.dataset.address;
+    const input = body.type === "vote" ? donate.dataset.voteAmount : body.amount;
+    if (!/^\d{1,8}(?:\.\d{1,8})?$/.test(input)) throw new Error(donate.dataset.badAmount);
+    const [whole, fraction = ""] = input.split(".");
+    const zat = BigInt(whole + fraction.padEnd(8, "0"));
+    if (zat <= 0n || zat > 2100000000000000n) throw new Error(donate.dataset.badAmount);
+    const amount = BigInt(whole).toString() + ("." + fraction).replace(/0+$/, "").replace(/\.$/, "");
+    const memo = body.type === "vote"
+      ? ["ADAL1", "V", body.pid, body.choice, body.seq, body.pk, body.sig].join(" ")
+      : ("ADAL1 D " + body.pk + " " + body.message.replace(/[\x00-\x1f\x7f]/g, " ").trim().replace(/ +/g, " ")).trim();
+    const bytes = new TextEncoder().encode(memo);
+    if (bytes.length > 512) throw new Error(donate.dataset.longMemo);
+    return { address, amount, memo, uri: `zcash:${address}?amount=${amount}&memo=${b64url(bytes)}` };
   }
 
+  function renderQR(img, uri) {
+    const qr = qrcode(0, "M");
+    qr.addData(uri, "Byte");
+    qr.make();
+    img.src = qr.createDataURL(4, 16);
+  }
+  $$("img[data-qr]").forEach(img => renderQR(img, img.dataset.qr));
+
   function showPay(box, req) {
+    renderQR($(".qr", box), req.uri);
     box.hidden = false;
     box.dataset.uri = req.uri;
-    $(".qr", box).src = "/qr.svg?d=" + encodeURIComponent(req.uri);
     $(".pay-link", box).href = req.uri;
     $(".pay-address", box).textContent = req.address;
     $(".pay-amount", box).textContent = req.amount;
@@ -121,10 +136,11 @@
     $("#donate-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const form = e.currentTarget;
+      $("#donate-pay").hidden = true;
       try {
         if (cryptoMissing()) throw new Error("WebCrypto unavailable: open the page over HTTPS");
         const key = await donorKey(cid, true);
-        const req = await requestPayment(slug, {
+        const req = requestPayment({
           type: "donation",
           amount: form.amount.value.trim().replace(",", "."),
           message: form.message.value,
@@ -157,7 +173,13 @@
       try {
         const data = JSON.parse(await restore.files[0].text());
         if (data.cid !== cid || !data.jwk || data.jwk.crv !== "Ed25519" || !data.jwk.d) throw new Error("wrong key file");
+        const priv = await crypto.subtle.importKey("jwk", data.jwk, "Ed25519", false, ["sign"]);
+        const pub = await crypto.subtle.importKey("jwk", { kty: "OKP", crv: "Ed25519", x: data.jwk.x }, "Ed25519", false, ["verify"]);
+        const check = crypto.getRandomValues(new Uint8Array(32));
+        if (!await crypto.subtle.verify("Ed25519", pub, await crypto.subtle.sign("Ed25519", priv, check), check)) throw new Error("Invalid key pair");
+        if (storedKey(cid) && storedKey(cid).x !== data.jwk.x && !confirm(donate.dataset.replaceKey)) return;
         localStorage.setItem(keyName(cid), JSON.stringify(data.jwk));
+        $("#donate-pay").hidden = true;
         status.textContent = "✓ " + status.dataset.restored;
         markMine();
       } catch (err) {
@@ -169,7 +191,6 @@
   // -- vote ---------------------------------------------------------------------------
   const dialog = $("#vote-dialog");
   if (dialog && donate) {
-    const slug = donate.dataset.slug;
     const cid = donate.dataset.cid;
     document.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-vote-pid]");
@@ -206,12 +227,17 @@
         const choice = parseInt(e.currentTarget.choice.value, 10);
         const seq = nextSeq(cid, pid);
         const sig = await signVote(key, cid, pid, choice, seq);
-        const req = await requestPayment(slug, { type: "vote", pk: key.pk, pid: pid, choice: choice, seq: seq, sig: sig });
+        const req = requestPayment({ type: "vote", pk: key.pk, pid: pid, choice: choice, seq: seq, sig: sig });
         showPay($("#vote-pay"), req);
       } catch (err) {
         fail(dialog, err);
       }
     });
+  }
+
+  for (const kind of ["vote", "donate"]) {
+    const form = $("#" + kind + "-form");
+    if (form) form.addEventListener("input", () => { $("#" + kind + "-pay").hidden = true; });
   }
 
   // -- your donations ----------------------------------------------------------------
@@ -290,7 +316,9 @@
       busy = true;
       try {
         const r = await fetch(live.dataset.src, { cache: "no-store" });
-        if (r.ok) {
+        if (!r.ok) throw new Error("refresh failed");
+        $("#offline").hidden = true;
+        {
           const html = await r.text();
           if (html === lastHtml) return; // nothing new on chain
           lastHtml = html;
@@ -322,7 +350,7 @@
           markMine();
         }
       } catch (e) {
-        /* offline: keep the last view */
+        $("#offline").hidden = false;
       } finally {
         busy = false;
       }
@@ -405,6 +433,6 @@
   // Round preset amounts: they are harder to match with an exchange withdrawal.
   document.querySelectorAll("[data-amount]").forEach((b) => b.addEventListener("click", () => {
     const input = document.querySelector('#donate-form input[name="amount"]');
-    if (input) { input.value = b.dataset.amount; input.focus(); }
+    if (input) { input.value = b.dataset.amount; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); }
   }));
 })();

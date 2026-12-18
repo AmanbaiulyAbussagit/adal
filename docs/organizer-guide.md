@@ -4,7 +4,7 @@ A guide for organizers: volunteers, foundations, student groups. You need a Zcas
 Adal never asks for your seed phrase and cannot spend your money. Russian version:
 [organizer-guide.ru.md](organizer-guide.ru.md).
 
-1. **Create a separate wallet for the campaign** (Zingo or YWallet export viewing keys; zecd for advanced
+1. **Create a separate wallet for the campaign** (check your wallet version first; Zingo and YWallet were not tested here; zecd for advanced
    users). Never use a personal wallet: the viewing key reveals the wallet's whole history. Write the
    seed phrase on paper. The wallet must be able to pay its own address with a memo; step 4 tests it.
 2. **Export the viewing key** (UFVK, starts with `uview1`; Zingo: Settings → Export UFVK, YWallet:
@@ -13,8 +13,8 @@ Adal never asks for your seed phrase and cannot spend your money. Russian versio
 3. **Create the page**: "Start a campaign", fill in the title, description and goal, paste the UFVK and
    height. Adal shows the campaign address and opens the organizer tools.
 4. **Claim the page**: in the organizer tools, under "Prove the campaign is yours", create the QR and pay it from the campaign wallet
-   (0.00001 ZEC to itself). A block later the page shows "Verified organizer". Nobody else can do this.
-5. **Share the link.** Donors press "Create payment QR" and pay from any Zcash wallet.
+   (0.0001 ZEC to itself). A block later the page shows "Verified organizer". Nobody else can do this.
+5. **Share the link.** Donors press "Create payment QR" and pay from a compatible Zcash wallet.
 6. **Spend only with an explanation** ("Pay a bill with an explanation"): recipient, amount, text, optional vote number and a receipt file
    (it stays on your device; only its SHA-256 goes into the memo). A payment to a transparent address
    (`t1…`) cannot carry a memo: explain it right after with "Explain an earlier payment".

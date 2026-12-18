@@ -3,9 +3,9 @@
     adal demo                      offline demo on a simulated chain (no ZEC needed)
     adal serve                     the web app against a real zecd
     adal verify --wallet W --ufvk  recompute a campaign from your own zecd
-    adal pay "zcash:..."           pay a ZIP 321 request from a zecd spending wallet
+    adal pay "zcash:..."           pay a single ZIP 321 request on regtest only
     adal campaign-add ...          register a campaign from the command line
-    adal e2e ...                   live end-to-end check with real wallets (spends tiny amounts)
+    adal e2e ...                   live end-to-end check with real wallets (regtest only)
     adal fakezecd                  a zecd-compatible RPC server on a simulated chain (development)
 """
 
@@ -19,7 +19,8 @@ import sys
 import httpx
 
 from . import protocol as p
-from .tally import State, tally
+from .tally import State
+from .verification import compare, snapshot
 from .zecd import BackendError, Zecd
 
 
@@ -52,8 +53,10 @@ def cmd_serve(args) -> None:
     backend = _zecd(args)
     try:
         network = backend.network()
-    except BackendError:
-        network = "main"  # node not up yet; the page shows the outage until it is
+    except BackendError as exc:
+        raise SystemExit("Cannot determine network; start zecd first.") from exc
+    if network not in ("main", "test", "regtest"):
+        raise SystemExit("Unknown Zcash network; refusing to start")
     rates = Rates.from_env() if network == "main" else Rates(enabled=False)  # test coins have no price
     block_seconds = args.block_seconds or 25
     payers = None
@@ -62,6 +65,8 @@ def cmd_serve(args) -> None:
             raise SystemExit("--regtest-pay works only against a regtest node")
         donor = Zecd(args.regtest_donor_url, args.zecd_user,
                      _read_password(args.zecd_password, args.zecd_password_file))
+        if donor.network() != "regtest":
+            raise SystemExit("Donor wallet must also be on regtest")
         payers = {"donor": (donor, args.regtest_donor_wallet), "organizer": (backend, args.regtest_organizer_wallet)}
     app = create_app(
         backend, Store(args.db), rates=rates,
@@ -69,7 +74,7 @@ def cmd_serve(args) -> None:
         repo_url=args.repo_url, open_registration=args.registration == "open",
         network=network, block_seconds=block_seconds, regtest_payers=payers,
     )
-    print(f"Adal on {network}net, http://{args.host}:{args.port}", flush=True)
+    print(f"Adal on {network}, http://{args.host}:{args.port}", flush=True)
     uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True,
                 forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"))
 
@@ -87,23 +92,10 @@ def cmd_demo(args) -> None:
     store = Store(":memory:")
     seed(chain, store, lang=args.lang)
     chain.start_miner(args.block_seconds)
-    app = create_app(chain, store, demo=True, rates=Rates.from_env(), cache_ttl=1.0,
+    app = create_app(chain, store, demo=True, network="simulation", rates=Rates(enabled=False), cache_ttl=1.0,
                      birthday_window=None, repo_url=args.repo_url, default_lang=args.lang)
     print(f"Adal demo: http://{args.host}:{args.port}  (simulated chain, a block every {args.block_seconds}s)")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
-
-
-def compute(backend, wallet: str, cid: str, own: list[str]) -> State:
-    sync = backend.sync(wallet)
-    return tally(
-        backend.history(wallet),
-        cid=cid,
-        tip_height=sync.get("height"),
-        own_addresses=own,
-        balance_zat=backend.balance_zat(wallet),
-        enhanced_through=sync.get("enhanced_through"),
-        synced=bool(sync.get("synced")),
-    )
 
 
 def report(st: State) -> str:
@@ -135,17 +127,6 @@ def report(st: State) -> str:
     return "\n".join(lines)
 
 
-def _summary(d: dict) -> dict:
-    keys = ("raised_zat", "spent_zat", "explained_zat", "unexplained_zat", "fees_zat",
-            "hidden_outflow_zat", "donations_count", "donor_keys")
-    out = {k: d.get(k) for k in keys}
-    out["proposals"] = [
-        {"pid": pr["pid"], "options": [(o["n"], o["weight_zat"], o["voters"]) for o in pr["options"]]}
-        for pr in d.get("proposals", [])
-    ]
-    return out
-
-
 def cmd_verify(args) -> int:
     cid = args.cid or (p.campaign_id(args.ufvk) if args.ufvk else None)
     if not cid:
@@ -153,7 +134,7 @@ def cmd_verify(args) -> int:
         return 2
     backend = _zecd(args)
     try:
-        st = compute(backend, args.wallet, cid, args.address or [])
+        st = snapshot(backend, args.wallet, cid, args.address or [])
     except BackendError as exc:
         print(f"zecd: {exc}", file=sys.stderr)
         return 1
@@ -162,29 +143,33 @@ def cmd_verify(args) -> int:
     else:
         print(report(st))
     if args.compare:
+        if not args.ufvk or not args.address:
+            print("Comparison requires --ufvk and an independently checked --address", file=sys.stderr)
+            return 2
         try:
-            r = httpx.get(args.compare, timeout=20)
-            claimed = r.json().get("state") if r.status_code == 200 else None
-        except (httpx.HTTPError, ValueError) as exc:
-            print(f"\ncannot read {args.compare}: {exc}", file=sys.stderr)
+            ownership = backend.call("z_validateaddress", [args.address[0]], wallet=args.wallet)
+            if not isinstance(ownership, dict) or ownership.get("ismine") is not True:
+                print("MISMATCH: address does not belong to verifier wallet", file=sys.stderr)
+                return 3
+            url = httpx.URL(args.compare)
+            r = httpx.get(url, timeout=20)
+            r.raise_for_status()
+            code, message = compare(st, r.json(), ufvk=args.ufvk, address=args.address[0],
+                                    network=backend.network(), slug=url.path.rstrip('/').split('/')[-1])
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, BackendError):
+            print("INCONCLUSIVE: cannot read campaign data", file=sys.stderr)
             return 4
-        if claimed is None:
-            print(f"\n{args.compare} returned no campaign state (HTTP {r.status_code})", file=sys.stderr)
-            return 4
-        ours, theirs = _summary(st.to_dict()), _summary(claimed or {})
-        if ours == theirs:
-            print("\nMATCH: the page shows exactly what this node computes.")
-        else:
-            print("\nMISMATCH between this node and the page:")
-            for k in ours:
-                if ours[k] != theirs.get(k):
-                    print(f"  {k}: node={ours[k]} page={theirs.get(k)}")
-            return 3
+        print(message, file=sys.stderr if args.json else sys.stdout)
+        return code
     return 0
 
 
 def cmd_pay(args) -> int:
-    req = p.parse_payment_uri(args.uri)
+    try:
+        req = p.parse_payment_uri(args.uri)
+    except p.ProtocolError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not req.amount_zat:
         print("the request has no amount", file=sys.stderr)
         return 2
@@ -221,13 +206,15 @@ def cmd_e2e(args) -> int:
 
     plan = Plan(donation_zat=p.parse_zec(args.donation), close_blocks=args.close_blocks)
     if not args.yes:
-        print("This check pays real ZEC from both wallets:\n" + plan.describe())
+        print("Regtest only: this check pays valueless test coins from both wallets:\n" + plan.describe())
         print("\nRun again with --yes to start.")
         return 1
     organizer = _zecd(args)
     donor = Zecd(args.donor_url, args.zecd_user,
                  _read_password(args.donor_password, args.donor_password_file)
                  or _read_password(args.zecd_password, args.zecd_password_file))
+    if organizer.network() != "regtest" or donor.network() != "regtest":
+        raise SystemExit("Both wallets must be on regtest")
     check = LiveCheck(args.site, args.slug, organizer, args.organizer_wallet, donor, args.donor_wallet,
                       plan, log=lambda m: print(m, flush=True))
     try:
@@ -312,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--json", action="store_true")
     v.set_defaults(fn=cmd_verify)
 
-    pay = sub.add_parser("pay", help="pay a ZIP 321 request from a zecd spending wallet")
+    pay = sub.add_parser("pay", help="pay a single ZIP 321 request on regtest only")
     _add_zecd_args(pay)
     pay.add_argument("uri")
     pay.add_argument("--wallet", default=None)
@@ -333,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--deadline")
     c.set_defaults(fn=cmd_campaign_add)
 
-    e = sub.add_parser("e2e", help="live end-to-end check with real wallets (spends tiny amounts)")
+    e = sub.add_parser("e2e", help="live end-to-end check with real wallets (regtest only)")
     _add_zecd_args(e)
     e.add_argument("--site", required=True, help="Adal site, e.g. http://127.0.0.1:8000")
     e.add_argument("--slug", required=True)

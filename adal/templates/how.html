@@ -4,13 +4,13 @@
 <article class="prose how">
 {% if lang == 'en' %}
 <h1>How Adal works</h1>
-<p class="lead">Adal is a fundraising page that stores nothing that matters. Every number comes from the Zcash chain, read with the campaign wallet's Unified Full Viewing Key (UFVK).</p>
+<p class="lead">Adal computes totals from wallet history. The server stores campaign metadata. Offline mode uses a simulation.</p>
 
 <section class="how-part">
 <h2>Roles</h2>
 <ul>
   <li><b>Organizer</b> creates a separate wallet, publishes its UFVK, spends from their own wallet and explains each payment in its memo.</li>
-  <li><b>Donor</b> pays from any wallet by scanning a ZIP 321 QR code. The memo carries a donor key created in the browser, not an identity.</li>
+  <li><b>Donor</b> pays from a compatible shielded wallet by scanning a ZIP 321 QR code. The memo carries a donor key created in the browser, not an identity.</li>
   <li><b>Observer</b> is anyone. They see income, spending and votes, and can recompute everything without Adal.</li>
 </ul>
 
@@ -18,17 +18,17 @@
 <section class="how-part">
 <h2>What the Zcash network enforces</h2>
 <ul>
-  <li>A shielded payment hides the sender, even from the recipient.</li>
+  <li>Shielded payments hide sender addresses, not identifying text or timing.</li>
   <li>Only the holder of the spending key can move the money. Organizer messages count only inside transactions that spend the campaign's notes, so nobody else can write them.</li>
   <li>A viewing key cannot spend.</li>
-  <li>History cannot be rewritten after it is in a block.</li>
+  <li>A reorganization can change recent confirmations.</li>
 </ul>
 
 </section>
 <section class="how-part">
 <h2>What Adal checks (and anyone can re-check)</h2>
 <ul>
-  <li>Income, spending and fees add up to the wallet balance. Money that leaves without a readable record (a payment built without the outgoing viewing key) shows up as a <b>hidden outflow</b>.</li>
+  <li>A balance shortfall can indicate an unreadable outgoing payment. Check synchronization, fees and scan completeness before drawing conclusions.</li>
   <li>Every spend either has an explanation memo or is flagged in red. A later explanation is allowed, and its delay is shown.</li>
   <li>Votes are Ed25519 signatures bound to this campaign. A vote's weight is what its key donated before the close; the latest vote of each key counts; forged, replayed or late votes do not.</li>
   <li>"Organizer" messages sent into the wallet from outside are ignored.</li>
@@ -50,7 +50,7 @@
 <h2>What is public and what stays private</h2>
 <table>
   <tr><th>Data</th><th>Who can see it</th></tr>
-  <tr><td>Donor's identity and address</td><td>Nobody (when paying from a shielded wallet)</td></tr>
+  <tr><td>Donor's identity and address</td><td>Shielded payments hide sender addresses. The operator sees IPs. Times, amounts and public memos can identify you.</td></tr>
   <tr><td>Amount and time of each donation</td><td>Everyone with the UFVK, which is public</td></tr>
   <tr><td>Memos: messages, donor keys, votes</td><td>Everyone with the UFVK</td></tr>
   <tr><td>Spending: amount, recipient address, memo</td><td>Everyone with the UFVK</td></tr>
@@ -75,7 +75,7 @@
 <p>All messages are one-line ZIP 302 text memos (the specification is in <code>docs/protocol.md</code>):</p>
 {% elif lang == 'kk' %}
 <h1>Adal қалай жұмыс істейді</h1>
-<p class="lead">Adal — маңызды ештеңені өзі сақтамайтын жинақ беті. Барлық сандар Zcash блокчейнінен жинақ әмиянының қарау кілті (UFVK) арқылы алынады.</p>
+<p class="lead">Adal әмиян тарихы негізінде есептейді. Сайт жинақ деректерін сақтайды. Офлайн режим — симуляция.</p>
 
 <section class="how-part">
 <h2>Кім қатысады</h2>
@@ -89,17 +89,17 @@
 <section class="how-part">
 <h2>Zcash желісі нені кепілдейді</h2>
 <ul>
-  <li>Shielded төлем жіберушіні жасырады, тіпті алушыдан да.</li>
+  <li>Қорғалған төлем жіберушінің мекенжайын жасырады, бірақ мәтін мен уақыт көрінеді.</li>
   <li>Ақшаны тек шығын кілтінің иесі жұмсай алады. Ұйымдастырушының хабарламалары тек жинақ ақшасын жұмсайтын транзакцияларда есептеледі, сондықтан оларды басқа ешкім жаза алмайды.</li>
   <li>Қарау кілті ақша жұмсай алмайды.</li>
-  <li>Блокқа түскен тарихты қайта жазу мүмкін емес.</li>
+  <li>Желі қайта құрылғанда соңғы растаулар өзгеруі мүмкін.</li>
 </ul>
 
 </section>
 <section class="how-part">
 <h2>Adal нені тексереді (және есепті қайталаған кез келген адам)</h2>
 <ul>
-  <li>Түсімдер, шығындар мен комиссиялар баланспен сәйкес келеді. Оқылатын жазбасыз кеткен ақша (шығыс кілтінсіз, OVK-сыз жіберілген төлем) <b>жасырын шығын</b> ретінде көрінеді.</li>
+  <li>Баланс айырмасы оқылмайтын төлемді көрсетуі мүмкін. Алдымен синхрондауды, комиссияны және тарихты тексеріңіз.</li>
   <li>Әр шығынның түсініктеме мемосы болуы керек, әйтпесе ол қызылмен белгіленеді. Кейін түсіндіруге болады — кешігу бетте көрінеді.</li>
   <li>Дауыстар — осы жинаққа байланған Ed25519 қолтаңбалары. Дауыс салмағы — кілттің дауыс беру жабылғанға дейінгі жарналарының сомасы; әр кілттің соңғы дауысы есептеледі; жалған, қайталанған және кешіккен дауыстар есептелмейді.</li>
   <li>Әмиянға сырттан жіберілген «ұйымдастырушы атынан» хабарламалар еленбейді.</li>
@@ -121,7 +121,7 @@
 <h2>Не көрінеді, не жасырын</h2>
 <table>
   <tr><th>Деректер</th><th>Кім көреді</th></tr>
-  <tr><td>Донордың тұлғасы мен мекенжайы</td><td>Ешкім (shielded әмияннан төлегенде)</td></tr>
+  <tr><td>Донордың тұлғасы мен мекенжайы</td><td>Shielded мекенжайды жасырады. Сервер IP-ді көреді. Сома, уақыт және memo тұлғаны ашуы мүмкін.</td></tr>
   <tr><td>Жарнаның сомасы мен уақыты</td><td>UFVK бар барлық адам (ол жария)</td></tr>
   <tr><td>Мемо: хабарламалар, донор кілттері, дауыстар</td><td>UFVK бар барлық адам</td></tr>
   <tr><td>Шығындар: сомасы, алушының мекенжайы, мемо</td><td>UFVK бар барлық адам</td></tr>
@@ -146,7 +146,7 @@
 <p>Барлық хабарламалар — бір жолдық ZIP 302 мәтіндік мемолары (сипаттамасы <code>docs/protocol.md</code> файлында):</p>
 {% else %}
 <h1>Как работает Adal</h1>
-<p class="lead">Adal — страница сбора, которая сама не хранит ничего важного. Все цифры берутся из блокчейна Zcash по ключу просмотра (UFVK) кошелька сбора.</p>
+<p class="lead">Adal считает итоги по истории кошелька. Сервер хранит описание сбора. Офлайн-режим — симуляция.</p>
 
 <section class="how-part">
 <h2>Кто участвует</h2>
@@ -160,17 +160,17 @@
 <section class="how-part">
 <h2>Что гарантирует сеть Zcash</h2>
 <ul>
-  <li>Shielded-платёж скрывает отправителя, даже от получателя.</li>
+  <li>Shielded скрывает адрес отправителя, но не идентифицирующий текст или время.</li>
   <li>Потратить деньги может только владелец ключа трат. Сообщения организатора действуют только в транзакциях, которые тратят деньги сбора, поэтому никто другой написать их не может.</li>
   <li>Ключ просмотра не умеет тратить.</li>
-  <li>Историю нельзя переписать после того, как она попала в блок.</li>
+  <li>При реорганизации сети недавние подтверждения могут измениться.</li>
 </ul>
 
 </section>
 <section class="how-part">
 <h2>Что проверяет Adal (и любой, кто повторит расчёт)</h2>
 <ul>
-  <li>Поступления, расходы и комиссии сходятся с балансом. Деньги, ушедшие без читаемой записи (платёж без ключа исходящих OVK), видны как <b>скрытый расход</b>.</li>
+  <li>Недостача может указывать на непрочитанный расход. Сначала проверьте синхронизацию, комиссии и полноту истории.</li>
   <li>У каждой траты есть мемо с пояснением, иначе она подсвечена красным. Пояснить можно и позже — задержка будет видна.</li>
   <li>Голоса — подписи Ed25519, привязанные к этому сбору. Вес голоса — сумма пожертвований ключа до закрытия; засчитывается последний голос ключа; поддельные, повторённые и поздние голоса не считаются.</li>
   <li>Сообщения «от организатора», присланные в кошелёк извне, игнорируются.</li>
@@ -192,7 +192,7 @@
 <h2>Что видно и что скрыто</h2>
 <table>
   <tr><th>Данные</th><th>Кто видит</th></tr>
-  <tr><td>Личность и адрес донора</td><td>Никто (если платить с shielded-кошелька)</td></tr>
+  <tr><td>Личность и адрес донора</td><td>Shielded скрывает адрес. Сервер видит IP. Сумма, время и публичные memo могут раскрыть личность.</td></tr>
   <tr><td>Сумма и время пожертвования</td><td>Все, у кого есть UFVK (он публичный)</td></tr>
   <tr><td>Мемо: сообщения, ключи доноров, голоса</td><td>Все, у кого есть UFVK</td></tr>
   <tr><td>Расходы: сумма, адрес получателя, мемо</td><td>Все, у кого есть UFVK</td></tr>

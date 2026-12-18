@@ -203,12 +203,10 @@ def test_node_down_keeps_last_state(env):
     assert client.get("/api/c/urgent-treatment").json()["error"] == "node_down_empty"
 
 
-def test_qr_endpoint(env):
+def test_no_server_qr_query(env):
     _, _, client = env
-    r = client.get("/qr.svg", params={"d": "zcash:u1abc?amount=1"})
-    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml") and b"<svg" in r.content
-    assert client.get("/qr.svg", params={"d": "javascript:alert(1)"}).status_code == 400
-    assert client.get("/qr.svg", params={"d": "zcash:" + "a" * 3000}).status_code == 400
+    assert client.get("/qr.svg").status_code == 404
+    assert '/qr.svg?' not in client.get(f"/c/{SLUG}").text
 
 
 def test_demo_endpoints_absent_in_production():

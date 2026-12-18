@@ -10,7 +10,7 @@
   <div class="eq-row"><span class="op"></span><span class="what">{{ t.raised }}</span>{{ amount(st.raised_zat) }}<span class="cur">ZEC</span></div>
   <div class="eq-row"><span class="op">−</span><span class="what">{{ t.spent }}</span>{{ amount(st.spent_zat) }}<span class="cur">ZEC</span></div>
   <div class="eq-row"><span class="op">−</span><span class="what">{{ t.fees|capitalize }}</span>{{ amount(st.fees_zat) }}<span class="cur">ZEC</span></div>
-  {% if st.balance_checked and st.hidden_outflow_zat %}
+  {% if st.balance_checked and (st.hidden_outflow_zat or 'balance_above_history' in st.warnings) %}
   <div class="eq-row total"><span class="op">=</span><span class="what">{{ t.report_expected }}</span>{{ amount(st.expected_balance_zat) }}<span class="cur">ZEC</span></div>
   <div class="eq-row actual"><span class="op">≠</span><span class="what">{{ t.report_actual }}</span>{{ amount(st.balance_zat) }}<span class="cur">ZEC</span></div>
   {% else %}
@@ -18,7 +18,7 @@
   {% endif %}
 </div>
 <p class="eq-check">
-  {% if st.balance_checked and not st.hidden_outflow_zat %}<span class="ok-text">✓ {{ t.balance_ok }}</span>
+  {% if st.balance_checked and not st.hidden_outflow_zat and 'balance_above_history' not in st.warnings %}<span class="ok-text">✓ {{ t.balance_ok }}</span>
   {% elif st.balance_checked %}<span class="bad-text">✗ {{ t.f('balance_bad', a=(st.balance_zat|zec), e=(st.expected_balance_zat|zec)) }}</span>
   {% else %}<span class="muted">{{ t.balance_wait }}</span>{% endif %}
   <span class="muted">{{ t.block }} {{ st.tip_height or '—' }}</span>

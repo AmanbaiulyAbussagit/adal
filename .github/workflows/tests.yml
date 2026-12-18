@@ -15,6 +15,21 @@ jobs:
       - run: ruff check adal tests
       - run: python -m pytest -q
 
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.lock -r requirements-browser.txt
+      - run: python -m playwright install --with-deps chromium --only-shell
+      - run: |
+          python -m adal demo --port 8001 --block-seconds 1 &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8001/healthz
+          PYTHONPATH=. python scripts/browser-check.py
+
   docker-demo:
     runs-on: ubuntu-latest
     steps:

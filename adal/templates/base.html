@@ -10,10 +10,11 @@
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 {% block head %}{% endblock %}
+<script src="/static/qrcode.js?v={{ asset_v }}" defer></script>
 <script src="/static/adal.js?v={{ asset_v }}" defer></script>
 </head>
 <body data-lang="{{ lang }}" data-copied="{{ t.copied }}">
-{% if demo %}<div class="demo-banner">{{ t.demo_badge }}</div>{% elif network == 'test' %}<div class="demo-banner">{{ t.testnet_badge }}</div>{% elif network == 'regtest' %}<div class="demo-banner">{{ t.regtest_badge }}</div>{% endif %}
+{% if demo %}<div class="demo-banner">{{ t.demo_badge }}</div>{% elif network == 'main' %}<div class="demo-banner">{{ t.main_notice }}</div>{% elif network == 'test' %}<div class="demo-banner">{{ t.testnet_badge }}</div>{% elif network == 'regtest' %}<div class="demo-banner">{{ t.regtest_badge }}</div>{% endif %}
 <header class="top">
   <div class="wrap top-row">
     <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="30" height="30"><span>Adal</span></a>

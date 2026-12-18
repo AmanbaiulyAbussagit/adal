@@ -1,7 +1,7 @@
 .PHONY: setup test demo mainnet serve
 
 setup:          ## create .venv and install dependencies
-	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.lock
 
 test:           ## run the test suite
 	.venv/bin/python -m pytest -q

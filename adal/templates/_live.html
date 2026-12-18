@@ -1,6 +1,8 @@
 {% from "_macros.html" import books, donation_journey, spend_journey with context %}
 {% if err %}<div class="alert {{ 'bad' if err == 'node_down_empty' else 'warn' }}">{{ t['w_' ~ err] }}</div>{% endif %}
 {% if st %}
+{% if rate_source %}<p class="small muted">{{ t.quote_notice }} · {{ rate_source }}</p>{% endif %}
+
 <section class="books">
   <div class="verified-line">
     {% if st.is_verified(c.slug) %}
@@ -153,7 +155,7 @@
   <p>{{ t.verify_steps }}</p>
   <pre><code>zecd init --wallet check --ufvk "$UFVK" --birthday {{ c.birthday }}
 zecd
-adal verify --wallet check --ufvk "$UFVK"</code></pre>
+python -m adal verify --wallet check --ufvk "$UFVK" --address "{{ c.address }}" --compare "{{ request.base_url }}api/c/{{ c.slug }}"</code></pre>
   <p class="small meta"><a href="/c/{{ c.slug }}/report">{{ t.report_title }}</a> <a href="/c/{{ c.slug }}/report.csv">{{ t.csv_link }}</a> <a href="/c/{{ c.slug }}/feed.xml">{{ t.feed_link }}</a> <a href="/api/c/{{ c.slug }}">{{ t.raw_json }}</a> <a href="/api/c/{{ c.slug }}/history">history.json</a> <a href="/how#verify">{{ t.nav_how }}</a></p>
 </section>
 {% endif %}

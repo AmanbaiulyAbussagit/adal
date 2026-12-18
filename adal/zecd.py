@@ -58,10 +58,14 @@ class Zecd:
             data = json.loads(r.content, parse_float=Decimal)
         except ValueError as exc:
             raise BackendError(f"zecd answered HTTP {r.status_code} without JSON") from exc
+        if not isinstance(data, dict):
+            raise BackendError("invalid RPC response")
         err = data.get("error")
         if err:
             raise BackendError(str(err.get("message", err)), err.get("code"))
-        return data.get("result")
+        if not r.is_success or "result" not in data:
+            raise BackendError("incomplete RPC response")
+        return data["result"]
 
     # -- reads ---------------------------------------------------------------
 
@@ -108,9 +112,10 @@ class Zecd:
                 raise
             wallets = self.list_wallets()
             if not wallets:
-                return "main"
+                return "unknown"
             info = self.call("getblockchaininfo", wallet=wallets[0])
-        return str(info.get("chain") or "main")
+        chain = info.get("chain") if isinstance(info, dict) else None
+        return chain if chain in ("main", "test", "regtest") else "unknown"
 
     def wallet_info(self, wallet: str) -> dict:
         return self.call("getwalletinfo", wallet=wallet)
@@ -119,7 +124,15 @@ class Zecd:
         return self.call("getnewaddress", wallet=wallet)
 
     def validate_address(self, address: str) -> dict:
-        return self.call("validateaddress", [address])
+        try:
+            return self.call("validateaddress", [address])
+        except BackendError as exc:
+            if exc.code != -18:
+                raise
+            wallets = self.list_wallets()
+            if not wallets:
+                raise BackendError("no wallet available for validation") from exc
+            return self.call("validateaddress", [address], wallet=wallets[0])
 
     # -- campaign onboarding (zecd fleet) ------------------------------------
 
@@ -164,6 +177,10 @@ class Zecd:
     def send(self, wallet: str | None, address: str, amount: str, memo: str | None = None) -> str:
         """sendtoaddress: builds, proves and broadcasts, so it can take a while."""
         memo_hex = memo.encode("utf-8").hex() if memo else None
+        if self.network() != "regtest":
+            raise BackendError("Adal sends only on regtest")
+        if self.validate_address(address).get("isvalid") is not True:
+            raise BackendError("invalid address for this network")
         params: list = [address, amount, "", "", False, False, None, "", False, None, False]
         if memo_hex:
             params.append(memo_hex)
