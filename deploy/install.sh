@@ -11,7 +11,7 @@
 set -euo pipefail
 
 DOMAIN="${1:?usage: install.sh DOMAIN [REPOSITORY_URL] [open|closed]}"
-REPO="${2:-https://github.com/SteplerThePartisan/adal}"
+REPO="${2:-https://github.com/AmanbaiulyAbussagit/adal}"
 REGISTRATION="${3:-open}"
 HOME_DIR=/home/adal
 APP="$HOME_DIR/adal"
