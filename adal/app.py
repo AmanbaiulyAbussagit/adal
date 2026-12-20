@@ -88,17 +88,35 @@ def record_peer(app: Any) -> Any:
 
 
 class RateLimit:
+    WINDOW = 60.0  # seconds a hit counts against its key
+
     def __init__(self, per_minute: int):
         self.per_minute = per_minute
         self._hits: dict[str, list[float]] = {}
         self._lock = threading.Lock()
+        self._next_sweep = time.monotonic() + self.WINDOW
+
+    def _sweep(self, now: float) -> None:
+        """Drop expired hits for every key, and keys left with none (idle visitors). Caller holds the lock."""
+        for key in list(self._hits):
+            hits = [t for t in self._hits[key] if now - t < self.WINDOW]
+            if hits:
+                self._hits[key] = hits
+            else:
+                del self._hits[key]
+        self._next_sweep = now + self.WINDOW
 
     def allow(self, key: str) -> bool:
         now = time.monotonic()
         with self._lock:
-            hits = [t for t in self._hits.get(key, []) if now - t < 60]
+            if now >= self._next_sweep:
+                self._sweep(now)
+            hits = [t for t in self._hits.get(key, []) if now - t < self.WINDOW]
             if len(hits) >= self.per_minute:
-                self._hits[key] = hits
+                if hits:
+                    self._hits[key] = hits
+                else:
+                    self._hits.pop(key, None)
                 return False
             hits.append(now)
             self._hits[key] = hits
