@@ -289,6 +289,55 @@ def test_regtest_payers_need_organizer_wallets_by_slug(node):
                    regtest_payers={"donor": (z, "donor"), "organizer": (z, "organizer")})
 
 
+PROXY = ("10.0.0.2", 40000)  # the reverse proxy's own connection to Adal
+
+
+def test_proxy_hops_rate_limit_ignores_made_up_leftmost_entries(node):
+    app, _, _ = _organizer_pay_app(node, "rp", proxy_hops=1)
+    http = TestClient(record_peer(app), client=PROXY)
+
+    def pay(xff: str) -> int:  # an invalid request still counts against the rate limit
+        return http.post("/demo/pay/rp", json={"uri": "zcash:bad", "organizer": False},
+                         headers={"X-Forwarded-For": xff}).status_code
+
+    # One visitor (198.51.100.7, appended by the proxy) sends a different made-up entry each time.
+    assert [pay(f"203.0.113.{i}, 198.51.100.7") for i in range(10)] == [400] * 10
+    assert pay("203.0.113.99, 198.51.100.7") == 429
+    assert pay("198.51.100.7") == 429
+    # Another visitor has a separate bucket.
+    assert pay("198.51.100.8") == 400
+
+
+def test_proxy_hops_counts_from_the_right(node):
+    app, _, _ = _organizer_pay_app(node, "r2", proxy_hops=2)
+    http = TestClient(record_peer(app), client=PROXY)
+
+    def pay(xff: str) -> int:
+        return http.post("/demo/pay/r2", json={"uri": "zcash:bad", "organizer": False},
+                         headers={"X-Forwarded-For": xff}).status_code
+
+    # Two proxies: the outer one wrote the visitor (198.51.100.7), the inner one wrote the outer (10.0.0.9).
+    assert [pay(f"fake{i}, 198.51.100.7, 10.0.0.9") for i in range(10)] == [400] * 10
+    assert pay("fake, 198.51.100.7, 10.0.0.9") == 429
+    assert pay("198.51.100.8, 10.0.0.9") == 400
+
+
+def test_proxy_hops_forwarded_loopback_does_not_unlock_organizer_payments(node):
+    app, address, _ = _organizer_pay_app(node, "rf", proxy_hops=1)  # no organizer key configured
+    body = {"uri": p.payment_uri(address, 10_000, p.memo_news("hello")), "organizer": True}
+    via_proxy = TestClient(record_peer(app), client=PROXY)
+    for xff in ("127.0.0.1", "203.0.113.5, 127.0.0.1", "127.0.0.1, 127.0.0.1"):
+        assert via_proxy.post("/demo/pay/rf", json=body, headers={"X-Forwarded-For": xff}).status_code == 403
+    # Even through a proxy on this machine: a forwarded request is not a local one.
+    local_proxy = TestClient(record_peer(app), client=("127.0.0.1", 40000))
+    assert local_proxy.post("/demo/pay/rf", json=body, headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403
+
+
+def test_proxy_hops_cannot_be_negative(node):
+    with pytest.raises(ValueError):
+        _organizer_pay_app(node, "rn", proxy_hops=-1)
+
+
 def test_regtest_demo_payments_are_capped_and_rate_limited(node):
     chain, rpc, z = node
     store = Store(":memory:")

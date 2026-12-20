@@ -46,3 +46,12 @@ scanning. On a small server, or for a curated list, set `Environment=ADAL_REGIST
 **Regtest demo image (`deploy/hf-space`).** Organizer demo buttons need a key that `start.sh` generates at
 each start and prints in the container log for local Docker runs only; on Hugging Face (`SPACE_ID` set) it is
 never printed, so organizer actions stay closed on the public Space.
+
+**Rate limits behind a proxy.** Every proxy in front of Adal appends the address it saw to `X-Forwarded-For`;
+entries further left are whatever the visitor typed. `ADAL_PROXY_HOPS=N` (or `--proxy-hops N`) makes rate
+limits use the N-th entry from the right, so set N to the number of proxies every request passes through.
+`adal serve` defaults to 0 (the connection's own address, as before). The Hugging Face image sets
+`ADAL_PROXY_HOPS=1`: **one hop is an assumption about Hugging Face's proxy that has not been verified.** With
+more proxies, visitors would share one bucket again; if the proxy does not append to the header, visitors
+could pick their own bucket. Never set `FORWARDED_ALLOW_IPS="*"`: uvicorn then trusts the leftmost entry,
+which the visitor writes. The demo organizer check ignores all of this and uses only the socket address.

@@ -61,6 +61,8 @@ def cmd_serve(args) -> None:
     rates = Rates.from_env() if network == "main" else Rates(enabled=False)  # test coins have no price
     block_seconds = args.block_seconds or 25
     payers = None
+    if not 0 <= args.proxy_hops <= 10:
+        raise SystemExit("--proxy-hops must be between 0 and 10")
     organizer_token = args.regtest_organizer_token or None
     if organizer_token and not args.regtest_pay:
         raise SystemExit("--regtest-organizer-token only applies with --regtest-pay")
@@ -81,7 +83,7 @@ def cmd_serve(args) -> None:
         min_birthday=args.min_birthday, birthday_window=args.birthday_window or None,
         repo_url=args.repo_url, open_registration=args.registration == "open",
         network=network, block_seconds=block_seconds, regtest_payers=payers,
-        organizer_token=organizer_token,
+        organizer_token=organizer_token, proxy_hops=args.proxy_hops,
     )
     print(f"Adal on {network}, http://{args.host}:{args.port}", flush=True)
     # Same proxy handling as uvicorn's proxy_headers=True, applied here so that record_peer sees the
@@ -293,6 +295,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--regtest-organizer-token", default=os.environ.get("ADAL_ORGANIZER_TOKEN"),
                    help="demo organizer key: organizer buttons must send it (prefer the ADAL_ORGANIZER_TOKEN "
                         "environment variable). Without it, only direct loopback requests may pay as organizer")
+    s.add_argument("--proxy-hops", type=int, default=os.environ.get("ADAL_PROXY_HOPS", "0"),
+                   help="reverse proxies in front of every request: rate limits use the N-th X-Forwarded-For "
+                        "entry from the right. 0 (default) uses the connection's address")
     s.add_argument("--registration", choices=["open", "closed"], default=os.environ.get("ADAL_REGISTRATION", "open"),
                    help="closed: only the operator adds campaigns (adal campaign-add); visitors cannot use /new")
     s.set_defaults(fn=cmd_serve)

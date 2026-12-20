@@ -186,6 +186,7 @@ def create_app(
     block_seconds: int = BLOCK_SECONDS,
     regtest_payers: dict[str, Any] | None = None,
     organizer_token: str | None = None,
+    proxy_hops: int = 0,
 ) -> FastAPI:
     """`regtest_payers` ({"donor": (zecd, wallet), "organizer": {slug: (zecd, wallet)}}) lets the demo buttons
     pay with real zecd wallets. It is refused on any network but regtest, where coins have no value.
@@ -194,9 +195,16 @@ def create_app(
 
     Organizer payments spend from the campaign wallet, so they need `organizer_token` in the
     X-Adal-Organizer header. Without a token they are allowed only on a direct loopback connection
-    (see `record_peer`)."""
+    (see `record_peer`).
+
+    `proxy_hops` is the number of reverse proxies every request passes through. Each one appends the
+    address it saw to X-Forwarded-For, so rate limits key on the `proxy_hops`-th entry from the right: the
+    one our outermost proxy wrote. Entries further left are whatever the visitor sent. 0 keeps the socket
+    address (after uvicorn's own FORWARDED_ALLOW_IPS handling)."""
     if regtest_payers and network != "regtest":
         raise ValueError("paying from server-side wallets is only allowed on regtest")
+    if proxy_hops < 0:
+        raise ValueError("proxy_hops cannot be negative")
     if organizer_token is not None and not regtest_payers:
         raise ValueError("an organizer token only applies to regtest demo payments")
     organizer_payers: dict[str, tuple[Any, str | None]] = (regtest_payers or {}).get("organizer") or {}
@@ -298,13 +306,20 @@ def create_app(
         return demo or c.slug in organizer_payers
 
     def client_ip(request: Request) -> str:
+        """The visitor's address for rate limits only; never used to grant anything."""
+        if proxy_hops:
+            hops = [h.strip() for value in request.headers.getlist("x-forwarded-for")
+                    for h in value.split(",") if h.strip()]
+            if len(hops) >= proxy_hops:
+                return hops[-proxy_hops]
         return request.client.host if request.client else "?"
 
     def direct_loopback(request: Request) -> bool:
         """True only for a connection from this machine that no proxy forwarded.
 
-        Uses the raw socket address recorded by `record_peer`, never X-Forwarded-For. A local reverse
-        proxy also connects from loopback, so a forwarded request does not count either.
+        Uses the raw socket address recorded by `record_peer` and never reads X-Forwarded-For values.
+        A local reverse proxy also connects from loopback, so the mere presence of a forwarding header
+        makes the request count as not local.
         """
         peer = request.scope.get(PEER_SCOPE_KEY)
         if not peer or "x-forwarded-for" in request.headers or "forwarded" in request.headers:

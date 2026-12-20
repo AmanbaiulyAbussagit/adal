@@ -12,5 +12,8 @@ RUN scripts/get-zecd.sh && scripts/get-zebrad.sh && chmod -R a+rX /app
 RUN useradd --uid 1000 --create-home user
 USER user
 ENV HOME=/home/user ADAL_HOST=0.0.0.0 ADAL_PORT=7860 ADAL_RATES=off PYTHONUNBUFFERED=1
+# Rate limits per visitor behind Hugging Face's proxy: use the X-Forwarded-For entry it appends.
+# One hop is an unverified assumption (see deploy/README.md). Never FORWARDED_ALLOW_IPS="*".
+ENV ADAL_PROXY_HOPS=1
 EXPOSE 7860
 CMD ["deploy/hf-space/start.sh"]
