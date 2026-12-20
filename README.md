@@ -6,17 +6,28 @@ A club raises money, asks donors what to buy, and publishes its spending record.
 signed, contribution-weighted votes and reconciles the campaign account. The organizer keeps
 spending authority. A second wallet can check the result with only a public viewing key.
 
-**[Run the demo](#5-running)** ·
+**[Run the demo](#5-running)** · **[Demo video](https://t.me/zcashkz/595/1795)** ·
 [Protocol](docs/protocol.md) · [Trust boundaries](docs/threat-model.md) · [Reproduction notes](docs/validation.md)
 
 ## 1. Team
 
-- Amanbaiuly Abussagit — development lead, AI-assisted implementation and review
-- Bissen Abilmansur — testing
-- Kunsakov Ansar — infrastructure
+| Member | Role |
+|---|---|
+| Amanbaiuly Abussagit | Development lead, AI-assisted implementation and review |
+| Bissen Abilmansur | Technical lead, QA engineer |
+| Kunsakov Ansar | Developer, tester, demonstrator |
 
-**Timeline and reuse.** This version was prepared on December 16–18, 2026,
-before Build Weekend. No work is claimed for December 19–20 in this version. Most implementation
+**Timeline and reuse.** The main version was prepared on December 16–18, 2026, before Build Weekend.
+During Build Weekend (December 19–20) the team applied fixes from its own audit:
+
+- FIX-1 (`aa27d63`): organizer payments on a public demo are protected by a demo organizer key.
+- FIX-2 (`ea2ea13`): the organizer wallet only pays for its own campaign.
+- FIX-5 (`5af6e46`): per-visitor rate limits behind the Hugging Face proxy (`ADAL_PROXY_HOPS`).
+- FIX-7 (`3cb3d99`): documented that vote weight can be gifted through unsigned `D` tags.
+- FIX-4 (`52d2f57`): Windows commands and Docker instructions for the real-chain run.
+- FIX-8 (`29ab57b`): the rate limiter forgets idle visitor IPs, so its memory stays bounded.
+
+Most implementation
 was AI-assisted (Claude Code and OpenAI assistance), including tests, hardening, translations and
 documentation. No runtime LLM.
 Reused: zecd, Zebra, established Zcash payment and watch-only patterns, third-party Python libraries
@@ -48,6 +59,19 @@ no enforcement of the vote and no claim that a payment proves delivery.
 - Browser WebCrypto signs votes with Ed25519 over the campaign ID, proposal, choice and sequence.
   The last valid vote per key counts, weighted by contributions before close. The vote payment is itself
   a 0.0001 ZEC contribution; network fees are separate. A donation proof establishes key control only.
+
+**What stays private and who can access it** (details in [trust boundaries](docs/threat-model.md)
+and [protocol](docs/protocol.md)):
+
+| Data | Who can access it |
+|---|---|
+| Campaign spending key | Only the organizer's wallet. The published UFVK does not authorize spending. |
+| Donor's wallet and shielded source address | Only the donor. Fully shielded transfers do not directly reveal a shielded source address. |
+| Donor voting key (private part) | Only the donor's browser storage or its exported backup, both unencrypted. A pseudonym, not a wallet key. |
+| Campaign history: amounts, times, memos, votes | Anyone with the published UFVK, by design. Not a secret ballot. |
+| Visitor IP, user agent, timing, page URLs | The web host, proxies and logs. No anonymity guarantee. |
+
+**What each party can see:**
 
 | Who | What is visible |
 |---|---|
@@ -149,7 +173,8 @@ Kazakh translations still need native review. No external field pilot is claimed
 
 ## 8. Demo
 
-- The team is preparing its demo video. Both demo modes below are available locally.
+- https://t.me/zcashkz/595/1795
+- Both demo modes below are available locally.
 - App: [local regtest](http://127.0.0.1:8002/c/regtest) ([port 7860](http://127.0.0.1:7860/c/regtest) with Docker)
   or [local simulation](http://127.0.0.1:8000/c/warm-winter-shelter) after section 5. No public mainnet instance is advertised.
 - [Organizer guide](docs/organizer-guide.md) · [Инструкция организатора](docs/organizer-guide.ru.md).
