@@ -400,6 +400,15 @@
   });
 
   // -- demo-only payments -------------------------------------------------------------------
+  // The demo organizer key (regtest demos) stays in this tab only and goes out as a header, never in a URL.
+  const orgKeyName = "adal:organizer-key";
+  document.querySelectorAll("[data-organizer-key]").forEach((input) => {
+    input.value = sessionStorage.getItem(orgKeyName) || "";
+    input.addEventListener("input", () => {
+      const v = input.value.trim();
+      if (v) sessionStorage.setItem(orgKeyName, v); else sessionStorage.removeItem(orgKeyName);
+    });
+  });
   document.addEventListener("click", async (e) => {
     const btn = e.target.closest('[data-action="demo-pay"], [data-action="demo-org-pay"]');
     if (!btn) return;
@@ -409,10 +418,13 @@
     const slug = organizer ? btn.dataset.slug : donate.dataset.slug;
     const status = $(".demo-status", box);
     btn.disabled = true;
+    const headers = { "Content-Type": "application/json" };
+    const orgKey = organizer ? sessionStorage.getItem(orgKeyName) : null;
+    if (orgKey) headers["X-Adal-Organizer"] = orgKey;
     try {
       const r = await fetch("/demo/pay/" + encodeURIComponent(slug), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: headers,
         body: JSON.stringify({ uri: uri, organizer: organizer }),
       });
       const data = await r.json().catch(() => ({}));

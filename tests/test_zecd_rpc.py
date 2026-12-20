@@ -2,9 +2,10 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from adal import protocol as p
-from adal.app import create_app
+from adal.app import create_app, record_peer
 from adal.e2e import ORGANIZER_ZAT, VOTE_ZAT, E2EError, LiveCheck, Plan
 from adal.fakechain import FakeChain
 from adal.fakezecd import FakeZecd, FakeZecdServer
@@ -14,6 +15,7 @@ from adal.zecd import BackendError, Zecd
 UFVK = "uviewdemo1livecheckcampaign"
 CID = p.campaign_id(UFVK)
 WALLET = f"c-{CID}"
+ORG_KEY = "test-organizer-key-0123456789"
 
 
 @pytest.fixture
@@ -148,7 +150,8 @@ def test_regtest_pay_buttons_use_real_wallets_only_on_regtest(node):
     payers = {"donor": (z, "donor"), "organizer": (z, "organizer")}
     with pytest.raises(ValueError):
         create_app(z, store, network="main", regtest_payers=payers)
-    http = TestClient(create_app(z, store, cache_ttl=0, network="regtest", regtest_payers=payers))
+    http = TestClient(create_app(z, store, cache_ttl=0, network="regtest", regtest_payers=payers,
+                                 organizer_token=ORG_KEY))
     pk = p.b64url_encode(bytes(range(32)))
     req = http.post("/api/c/rt/request", json={"type": "donation", "amount": "0.01", "pk": pk}).json()
     assert 'data-action="demo-pay"' in http.get("/c/rt").text
@@ -159,11 +162,83 @@ def test_regtest_pay_buttons_use_real_wallets_only_on_regtest(node):
     # Donor payments may only go to the campaign itself.
     stray = p.payment_uri("u1somebodyelse0000000000000000", 1000, None)
     assert http.post("/demo/pay/rt", json={"uri": stray, "organizer": False}).status_code == 400
-    # Organizer actions pay from the campaign wallet.
+    # Organizer actions pay from the campaign wallet, with the demo organizer key.
     claim = p.payment_uri(address, 10_000, p.memo_claim("rt0"))
-    assert http.post("/demo/pay/rt", json={"uri": claim, "organizer": True}).status_code == 200
+    assert http.post("/demo/pay/rt", json={"uri": claim, "organizer": True},
+                     headers={"X-Adal-Organizer": ORG_KEY}).status_code == 200
     chain.mine()
     assert http.get("/api/c/rt").json()["campaign"]["verified"] is False  # slug rt0 != rt
+
+
+def _organizer_pay_app(node, slug: str, **kwargs):
+    chain, rpc, z = node
+    store = Store(":memory:")
+    address = z.onboard(WALLET, UFVK, 3_699_000)
+    store.add(Campaign(slug=slug, title="Regtest", ufvk=UFVK, birthday=3_699_000, wallet=WALLET, address=address))
+    rpc.add_organizer("organizer", WALLET)
+    donor_address = rpc.add_donor("donor", 1 * p.ZAT_PER_ZEC)
+    chain.receive(WALLET, 50_000_000, None)  # the campaign wallet needs funds to pay organizer actions
+    chain.mine()
+    app = create_app(z, store, cache_ttl=0, network="regtest",
+                     regtest_payers={"donor": (z, "donor"), "organizer": (z, "organizer")}, **kwargs)
+    return app, address, donor_address
+
+
+def test_regtest_organizer_pay_needs_the_organizer_key(node):
+    app, address, _ = _organizer_pay_app(node, "rk", organizer_token=ORG_KEY)
+    http = TestClient(app)
+    news = p.payment_uri(address, 10_000, p.memo_news("hello"))
+    r = http.post("/demo/pay/rk", json={"uri": news, "organizer": True})
+    assert r.status_code == 403 and "organizer key" in r.json()["detail"]
+    wrong = http.post("/demo/pay/rk", json={"uri": news, "organizer": True}, headers={"X-Adal-Organizer": "nope"})
+    assert wrong.status_code == 403
+    ok = http.post("/demo/pay/rk", json={"uri": news, "organizer": True}, headers={"X-Adal-Organizer": ORG_KEY})
+    assert ok.status_code == 200 and len(ok.json()["txid"]) == 64
+    # Donor payments need no key.
+    pk = p.b64url_encode(bytes(range(32)))
+    req = http.post("/api/c/rk/request", json={"type": "donation", "amount": "0.01", "pk": pk}).json()
+    assert http.post("/demo/pay/rk", json={"uri": req["uri"], "organizer": False}).status_code == 200
+    # A built organizer request offers the key field next to the demo button on regtest demos.
+    assert "data-organizer-key" in http.post("/c/rk/organizer", data={"action": "news", "text": "hi"}).text
+
+
+def test_regtest_organizer_pay_must_be_an_organizer_message(node):
+    app, address, donor_address = _organizer_pay_app(node, "rm", organizer_token=ORG_KEY)
+    http = TestClient(app, headers={"X-Adal-Organizer": ORG_KEY})
+
+    def pay(uri):
+        return http.post("/demo/pay/rm", json={"uri": uri, "organizer": True})
+
+    # No memo, or a donor's memo, is not an organizer action.
+    assert pay(p.payment_uri(address, 10_000, None)).status_code == 400
+    assert pay(p.payment_uri(address, 10_000, p.memo_donation(bytes(32)))).status_code == 400
+    # Only a spend note may leave the campaign.
+    r = pay(p.payment_uri(donor_address, 10_000, p.memo_news("drain")))
+    assert r.status_code == 400 and "spend note" in r.json()["detail"]
+    assert pay(p.payment_uri(donor_address, 10_000, None)).status_code == 400
+    assert pay(p.payment_uri(donor_address, 10_000, p.memo_spend(None, None, "Firewood"))).status_code == 200
+
+
+def test_regtest_organizer_pay_without_key_needs_a_direct_loopback_connection(node):
+    app, address, _ = _organizer_pay_app(node, "rl")
+    body = {"uri": p.payment_uri(address, 10_000, p.memo_news("hello")), "organizer": True}
+    # A remote socket, and an app run without record_peer, are refused.
+    assert TestClient(app).post("/demo/pay/rl", json=body).status_code == 403
+    remote = TestClient(record_peer(app), client=("203.0.113.5", 40000))
+    assert remote.post("/demo/pay/rl", json=body).status_code == 403
+    # X-Forwarded-For cannot make a remote visitor look local, even behind a proxy that trusts everyone.
+    spoof = TestClient(record_peer(ProxyHeadersMiddleware(app, trusted_hosts="*")), client=("203.0.113.5", 40000))
+    assert spoof.post("/demo/pay/rl", json=body, headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403
+    # A local reverse proxy connects from loopback too; forwarded requests do not count as local.
+    local = TestClient(record_peer(app), client=("127.0.0.1", 40000))
+    assert local.post("/demo/pay/rl", json=body, headers={"X-Forwarded-For": "198.51.100.7"}).status_code == 403
+    assert local.post("/demo/pay/rl", json=body).status_code == 200
+
+
+def test_organizer_token_needs_regtest_payers(node):
+    _, _, z = node
+    with pytest.raises(ValueError):
+        create_app(z, Store(":memory:"), network="regtest", organizer_token=ORG_KEY)
 
 
 def test_regtest_demo_payments_are_capped_and_rate_limited(node):

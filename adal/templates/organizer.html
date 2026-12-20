@@ -26,6 +26,10 @@
         <p class="small">{{ t.org_cli }}</p>
         {% if network == 'regtest' %}<pre><code>python -m adal pay --wallet organizer "{{ result.uri }}"</code></pre>{% endif %}
         {% if pay_demo %}
+        {% if organizer_key_field %}
+        <label class="small">{{ t.org_demo_key }}<input type="password" data-organizer-key autocomplete="off" spellcheck="false"></label>
+        <p class="small muted">{{ t.org_demo_key_d }}</p>
+        {% endif %}
         <p><button class="btn btn-demo" type="button" data-action="demo-org-pay" data-slug="{{ c.slug }}" data-uri="{{ result.uri }}">{{ t.demo_pay }}</button></p>
         <p class="small muted demo-status" data-paid="{{ t.demo_paid }}">{{ t.demo_pay_d }}</p>
         {% endif %}

@@ -42,3 +42,7 @@ and page texts. Everything else is rebuilt from the chain.
 no older than `ADAL_BIRTHDAY_WINDOW` blocks). Every campaign adds a watch-only wallet that zecd keeps
 scanning. On a small server, or for a curated list, set `Environment=ADAL_REGISTRATION=closed` in
 `adal.service` and add campaigns yourself with `python -m adal campaign-add`.
+
+**Regtest demo image (`deploy/hf-space`).** Organizer demo buttons need a key that `start.sh` generates at
+each start and prints in the container log for local Docker runs only; on Hugging Face (`SPACE_ID` set) it is
+never printed, so organizer actions stay closed on the public Space.
