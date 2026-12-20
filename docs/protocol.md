@@ -112,6 +112,18 @@ are never zero, because some wallets refuse zero.
 Weights are linear in money on purpose. Square-root weighting would reward splitting one
 donation over many keys, and donor keys are free to create.
 
+**Weight follows the key named in the memo, not the person who paid.** A `D` tag is not
+signed, so any payer can name any key, and rule 3 credits the amount to that key. A copy of
+someone's valid `V` memo, which every viewing-key holder can read, also credits its amount to
+that key (the vote itself does not change: same `seq`, and the earliest counts). So weight can
+be given away, delegated or bought: a buyer pays and names the seller's key, or the seller hands
+over the browser key. Signing the tag would not help. A signature over campaign and key is the
+same in every payment and public in the memo, so anyone could copy it. A one-time signed tag
+would stop strangers adding weight to a key, but not a sale: the key holder can still sign tags
+for whoever pays, or give the key away. Adding weight to someone else's key also buys nothing
+that the same money under one's own key would not. Adal therefore counts the money behind each
+key and does not try to say who paid it.
+
 ## 5. Donation proofs (selective disclosure)
 
 A donor can share evidence of control of a key tagged in a donation. Tokens are transferable and not proof of payer identity. The browser signs with the

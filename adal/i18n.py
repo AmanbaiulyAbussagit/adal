@@ -59,6 +59,10 @@ RU = {
     "demo_pay": "Оплатить (демо)",
     "demo_pay_d": "В демо кнопка заменяет кошелёк. Новый блок появляется каждые несколько секунд.",
     "demo_paid": "Оплачено в демо-сети. Ждём блок…",
+    "org_demo_key": "Демо-ключ организатора",
+    "org_demo_key_d": "Кнопки организатора тратят из кошелька кампании, поэтому нужен ключ из журнала сервера. "
+                      "Он хранится только в этой вкладке. Если ключ не задан, кнопки работают только "
+                      "на машине сервера.",
     "your_donation": "ваш вклад",
     "pending": "ждёт блока",
     "memo_loading": "мемо загружается",
@@ -318,6 +322,10 @@ EN = {
     "demo_pay": "Pay (demo)",
     "demo_pay_d": "In the demo this button stands in for a wallet. A new block arrives every few seconds.",
     "demo_paid": "Paid on the demo chain. Waiting for a block…",
+    "org_demo_key": "Demo organizer key",
+    "org_demo_key_d": "Organizer buttons spend from the campaign wallet, so they need the key printed in the "
+                      "server's log, if one was set. It stays in this browser tab. With no key set, only the "
+                      "server's own machine may use them.",
     "your_donation": "your gift",
     "pending": "waiting for a block",
     "memo_loading": "memo loading",

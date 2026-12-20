@@ -45,8 +45,9 @@ def _add_zecd_args(ap: argparse.ArgumentParser) -> None:
 
 def cmd_serve(args) -> None:
     import uvicorn
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-    from .app import create_app
+    from .app import create_app, record_peer
     from .rates import Rates
     from .store import Store
 
@@ -60,6 +61,13 @@ def cmd_serve(args) -> None:
     rates = Rates.from_env() if network == "main" else Rates(enabled=False)  # test coins have no price
     block_seconds = args.block_seconds or 25
     payers = None
+    if not 0 <= args.proxy_hops <= 10:
+        raise SystemExit("--proxy-hops must be between 0 and 10")
+    organizer_token = args.regtest_organizer_token or None
+    if organizer_token and not args.regtest_pay:
+        raise SystemExit("--regtest-organizer-token only applies with --regtest-pay")
+    if organizer_token and len(organizer_token) < 16:
+        raise SystemExit("--regtest-organizer-token must be at least 16 characters")
     if args.regtest_pay:
         if network != "regtest":
             raise SystemExit("--regtest-pay works only against a regtest node")
@@ -67,16 +75,21 @@ def cmd_serve(args) -> None:
                      _read_password(args.zecd_password, args.zecd_password_file))
         if donor.network() != "regtest":
             raise SystemExit("Donor wallet must also be on regtest")
-        payers = {"donor": (donor, args.regtest_donor_wallet), "organizer": (backend, args.regtest_organizer_wallet)}
+        # The organizer wallet spends for one campaign only: the one whose viewing key it holds.
+        payers = {"donor": (donor, args.regtest_donor_wallet),
+                  "organizer": {args.regtest_organizer_slug: (backend, args.regtest_organizer_wallet)}}
     app = create_app(
         backend, Store(args.db), rates=rates,
         min_birthday=args.min_birthday, birthday_window=args.birthday_window or None,
         repo_url=args.repo_url, open_registration=args.registration == "open",
         network=network, block_seconds=block_seconds, regtest_payers=payers,
+        organizer_token=organizer_token, proxy_hops=args.proxy_hops,
     )
     print(f"Adal on {network}, http://{args.host}:{args.port}", flush=True)
-    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True,
-                forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"))
+    # Same proxy handling as uvicorn's proxy_headers=True, applied here so that record_peer sees the
+    # socket's own address before X-Forwarded-For rewrites the client.
+    asgi = record_peer(ProxyHeadersMiddleware(app, trusted_hosts=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1")))
+    uvicorn.run(asgi, host=args.host, port=args.port, proxy_headers=False)
 
 
 def cmd_demo(args) -> None:
@@ -276,6 +289,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--regtest-donor-url", default="http://127.0.0.1:28242")
     s.add_argument("--regtest-donor-wallet", default="default")
     s.add_argument("--regtest-organizer-wallet", default="organizer")
+    s.add_argument("--regtest-organizer-slug", default="regtest",
+                   help="the campaign whose spending wallet is --regtest-organizer-wallet; only its organizer "
+                        "page gets demo Pay buttons (default: regtest)")
+    s.add_argument("--regtest-organizer-token", default=os.environ.get("ADAL_ORGANIZER_TOKEN"),
+                   help="demo organizer key: organizer buttons must send it (prefer the ADAL_ORGANIZER_TOKEN "
+                        "environment variable). Without it, only direct loopback requests may pay as organizer")
+    s.add_argument("--proxy-hops", type=int, default=os.environ.get("ADAL_PROXY_HOPS", "0"),
+                   help="reverse proxies in front of every request: rate limits use the N-th X-Forwarded-For "
+                        "entry from the right. 0 (default) uses the connection's address")
     s.add_argument("--registration", choices=["open", "closed"], default=os.environ.get("ADAL_REGISTRATION", "open"),
                    help="closed: only the operator adds campaigns (adal campaign-add); visitors cannot use /new")
     s.set_defaults(fn=cmd_serve)

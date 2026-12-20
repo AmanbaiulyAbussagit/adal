@@ -67,6 +67,17 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.lock
 ```
 
+On **Windows** (PowerShell), write `.venv\Scripts\python` wherever this README says `.venv/bin/python`.
+The offline simulation and the tests run there too:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.lock
+```
+
+To activate the venv instead, first allow local scripts for the current PowerShell window only:
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`, then `.venv\Scripts\Activate.ps1`.
+
 ## 5. Running
 
 **Fast offline simulation** after installation (no blockchain or real money):
@@ -91,6 +102,23 @@ scripts/regtest-verify.sh
 Open [the regtest campaign](http://127.0.0.1:8002/c/regtest). Leave the processes running while reviewing.
 The miner and wallets are local. Stop with `scripts/regtest-down.sh`. Keep `regtest-data/` private;
 it contains local test wallets. For a repeat **from zero**, see [validation](docs/validation.md).
+
+**Real chain on macOS/Windows with Docker.** The regtest image in `deploy/hf-space` runs the same pinned
+zebrad and zecd inside a Linux container. The download scripts pick x86-64 or arm64 binaries at build time.
+On startup the container brings up the chain and plays the regtest scenario. Run these in a fresh clone,
+with Docker Desktop running:
+
+```bash
+docker build -f deploy/hf-space/Dockerfile -t adal-regtest .
+docker run --rm --name adal-regtest -p 127.0.0.1:7860:7860 adal-regtest
+```
+
+Open [the regtest campaign](http://127.0.0.1:7860/c/regtest). The site comes up first, and the scenario's
+payments appear as blocks are mined. The container log prints a fresh **demo organizer key** at startup and
+again after the scenario. To use the organizer Pay buttons, paste it into the demo organizer key field on the
+campaign's organizer page. Donor Pay buttons need no key. The key is not printed when the image runs as a
+Hugging Face Space. Stop with `docker stop adal-regtest` from another terminal. The chain lives inside the
+container, so it is gone after that.
 
 ## 6. Testing
 
@@ -122,6 +150,6 @@ Kazakh translations still need native review. No external field pilot is claimed
 ## 8. Demo
 
 - The team is preparing its demo video. Both demo modes below are available locally.
-- App: [local regtest](http://127.0.0.1:8002/c/regtest) or [local simulation](http://127.0.0.1:8000/c/warm-winter-shelter)
-  after section 5. No public mainnet instance is advertised.
+- App: [local regtest](http://127.0.0.1:8002/c/regtest) ([port 7860](http://127.0.0.1:7860/c/regtest) with Docker)
+  or [local simulation](http://127.0.0.1:8000/c/warm-winter-shelter) after section 5. No public mainnet instance is advertised.
 - [Organizer guide](docs/organizer-guide.md) · [Инструкция организатора](docs/organizer-guide.ru.md).

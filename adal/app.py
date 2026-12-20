@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
+import secrets
 import threading
 import time
 from dataclasses import dataclass
@@ -30,6 +32,8 @@ HERE = Path(__file__).parent
 BLOCK_SECONDS = 25  # Zcash block target since NU7
 VOTE_ZAT = 10_000  # 0.0001 ZEC per vote
 REGTEST_PAY_MAX_ZAT = 10_000_000  # 0.1 ZEC per demo payment on a public regtest site
+ORGANIZER_KEY_HEADER = "X-Adal-Organizer"
+PEER_SCOPE_KEY = "adal.peer"
 ORGANIZER_ZAT = 10_000  # 0.0001 ZEC: above the 5000-zat marginal fee, so the self-sent note stays spendable
 KZ_TZ = timezone(timedelta(hours=5))
 REPO_URL = "https://github.com/AmanbaiulyAbussagit/adal"
@@ -67,6 +71,20 @@ class StateCache:
 
     def drop(self, key: str) -> None:
         self._data.pop(key, None)
+
+
+def record_peer(app: Any) -> Any:
+    """Wrap an ASGI app to keep the socket's own peer address in the scope.
+
+    Put this outside any proxy-header middleware: those rewrite scope["client"] from X-Forwarded-For,
+    which the visitor can write. The demo organizer check needs the address of the actual connection.
+    """
+    async def wrapped(scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            client = scope.get("client")
+            scope = {**scope, PEER_SCOPE_KEY: client[0] if client else None}
+        await app(scope, receive, send)
+    return wrapped
 
 
 class RateLimit:
@@ -166,12 +184,32 @@ def create_app(
     open_registration: bool = True,
     network: str = "main",
     block_seconds: int = BLOCK_SECONDS,
-    regtest_payers: dict[str, tuple[Any, str | None]] | None = None,
+    regtest_payers: dict[str, Any] | None = None,
+    organizer_token: str | None = None,
+    proxy_hops: int = 0,
 ) -> FastAPI:
-    """`regtest_payers` ({"donor": (zecd, wallet), "organizer": (zecd, wallet)}) lets the demo buttons pay
-    with real zecd wallets. It is refused on any network but regtest, where coins have no value."""
+    """`regtest_payers` ({"donor": (zecd, wallet), "organizer": {slug: (zecd, wallet)}}) lets the demo buttons
+    pay with real zecd wallets. It is refused on any network but regtest, where coins have no value.
+    A campaign's organizer buttons pay only from that campaign's own wallet, so only the slugs listed under
+    "organizer" get them.
+
+    Organizer payments spend from the campaign wallet, so they need `organizer_token` in the
+    X-Adal-Organizer header. Without a token they are allowed only on a direct loopback connection
+    (see `record_peer`).
+
+    `proxy_hops` is the number of reverse proxies every request passes through. Each one appends the
+    address it saw to X-Forwarded-For, so rate limits key on the `proxy_hops`-th entry from the right: the
+    one our outermost proxy wrote. Entries further left are whatever the visitor sent. 0 keeps the socket
+    address (after uvicorn's own FORWARDED_ALLOW_IPS handling)."""
     if regtest_payers and network != "regtest":
         raise ValueError("paying from server-side wallets is only allowed on regtest")
+    if proxy_hops < 0:
+        raise ValueError("proxy_hops cannot be negative")
+    if organizer_token is not None and not regtest_payers:
+        raise ValueError("an organizer token only applies to regtest demo payments")
+    organizer_payers: dict[str, tuple[Any, str | None]] = (regtest_payers or {}).get("organizer") or {}
+    if not isinstance(organizer_payers, dict):
+        raise ValueError('regtest_payers["organizer"] maps campaign slugs to (zecd, wallet)')
     if demo:
         network = "simulation"
     app = FastAPI(title="Adal", docs_url=None, redoc_url=None, openapi_url=None)
@@ -234,6 +272,7 @@ def create_app(
             vote_zat=VOTE_ZAT,
             open_registration=open_registration,
             pay_demo=demo or bool(regtest_payers),
+            organizer_key_field=bool(regtest_payers),
         )
         response = templates.TemplateResponse(request, name, ctx, status_code=status)
         if request.query_params.get("lang") in LANGS:
@@ -262,8 +301,39 @@ def create_app(
             cache.put(c.slug, st)
             return st, None
 
+    def org_pay_for(c: Campaign) -> bool:
+        """Whether the organizer page offers a demo Pay button for this campaign."""
+        return demo or c.slug in organizer_payers
+
     def client_ip(request: Request) -> str:
+        """The visitor's address for rate limits only; never used to grant anything."""
+        if proxy_hops:
+            hops = [h.strip() for value in request.headers.getlist("x-forwarded-for")
+                    for h in value.split(",") if h.strip()]
+            if len(hops) >= proxy_hops:
+                return hops[-proxy_hops]
         return request.client.host if request.client else "?"
+
+    def direct_loopback(request: Request) -> bool:
+        """True only for a connection from this machine that no proxy forwarded.
+
+        Uses the raw socket address recorded by `record_peer` and never reads X-Forwarded-For values.
+        A local reverse proxy also connects from loopback, so the mere presence of a forwarding header
+        makes the request count as not local.
+        """
+        peer = request.scope.get(PEER_SCOPE_KEY)
+        if not peer or "x-forwarded-for" in request.headers or "forwarded" in request.headers:
+            return False
+        try:
+            return ipaddress.ip_address(peer).is_loopback
+        except ValueError:
+            return False
+
+    def organizer_allowed(request: Request) -> bool:
+        if organizer_token is None:
+            return direct_loopback(request)
+        given = request.headers.get(ORGANIZER_KEY_HEADER, "")
+        return secrets.compare_digest(given.encode("utf-8"), organizer_token.encode("utf-8"))
 
     # -- pages -------------------------------------------------------------------
 
@@ -429,7 +499,7 @@ def create_app(
         c = campaign_or_404(slug)
         st, err = load_state(c)
         return render(request, "organizer.html", c=c, st=st, err=err, result=None,
-                      new=request.query_params.get("new") == "1")
+                      new=request.query_params.get("new") == "1", org_pay=org_pay_for(c))
 
     @app.post("/c/{slug}/organizer", response_class=HTMLResponse)
     def organizer_build(
@@ -483,7 +553,8 @@ def create_app(
             result["error"] = t.f("org_err", e=exc)
         except BackendError as exc:
             result["error"] = t.f("err_backend", e=exc)
-        return render(request, "organizer.html", c=c, st=st, err=err, result=result, new=False)
+        return render(request, "organizer.html", c=c, st=st, err=err, result=result, new=False,
+                      org_pay=org_pay_for(c))
 
     # -- new campaign -------------------------------------------------------------
 
@@ -574,17 +645,30 @@ def create_app(
             """Pay a request from the regtest donor wallet, or from the campaign wallet for organizer actions.
 
             Capped and rate-limited so one visitor of a public regtest demo cannot drain the shared wallets.
+            Organizer payments need the demo organizer key (or a direct loopback connection when no key is
+            set), must carry an organizer message, and may leave the campaign only as a documented spend.
             """
             c = campaign_or_404(slug)
             if not regtest_pay_limit.allow(client_ip(request)):
                 raise HTTPException(429, "too many demo payments; try again in a minute")
+            if body.organizer and not organizer_allowed(request):
+                raise HTTPException(403, "organizer payments need the demo organizer key")
             try:
+                payer = organizer_payers.get(c.slug) if body.organizer else regtest_payers["donor"]
+                if payer is None:
+                    raise p.ProtocolError("this campaign has no demo organizer wallet")
                 req = p.parse_payment_uri(body.uri)
-                if not body.organizer and req.address != c.address:
+                if body.organizer:
+                    message = p.parse_memo(req.memo)
+                    if not isinstance(message, p.ORGANIZER_TYPES):
+                        raise p.ProtocolError("organizer payments must carry an organizer message")
+                    if req.address != c.address and not isinstance(message, p.SpendNote):
+                        raise p.ProtocolError("only a spend note may pay outside the campaign")
+                elif req.address != c.address:
                     raise p.ProtocolError("donor payments must go to this campaign")
                 if (req.amount_zat or 0) > REGTEST_PAY_MAX_ZAT:
                     raise p.ProtocolError(f"demo payments are capped at {p.format_zec(REGTEST_PAY_MAX_ZAT)} ZEC")
-                zecd_payer, wallet = regtest_payers["organizer" if body.organizer else "donor"]
+                zecd_payer, wallet = payer
                 txid = zecd_payer.send(wallet, req.address, p.format_zec(req.amount_zat or 0), req.memo)
             except (p.ProtocolError, ValueError, KeyError) as exc:
                 raise HTTPException(400, str(exc)) from exc
