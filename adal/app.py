@@ -184,11 +184,13 @@ def create_app(
     open_registration: bool = True,
     network: str = "main",
     block_seconds: int = BLOCK_SECONDS,
-    regtest_payers: dict[str, tuple[Any, str | None]] | None = None,
+    regtest_payers: dict[str, Any] | None = None,
     organizer_token: str | None = None,
 ) -> FastAPI:
-    """`regtest_payers` ({"donor": (zecd, wallet), "organizer": (zecd, wallet)}) lets the demo buttons pay
-    with real zecd wallets. It is refused on any network but regtest, where coins have no value.
+    """`regtest_payers` ({"donor": (zecd, wallet), "organizer": {slug: (zecd, wallet)}}) lets the demo buttons
+    pay with real zecd wallets. It is refused on any network but regtest, where coins have no value.
+    A campaign's organizer buttons pay only from that campaign's own wallet, so only the slugs listed under
+    "organizer" get them.
 
     Organizer payments spend from the campaign wallet, so they need `organizer_token` in the
     X-Adal-Organizer header. Without a token they are allowed only on a direct loopback connection
@@ -197,6 +199,9 @@ def create_app(
         raise ValueError("paying from server-side wallets is only allowed on regtest")
     if organizer_token is not None and not regtest_payers:
         raise ValueError("an organizer token only applies to regtest demo payments")
+    organizer_payers: dict[str, tuple[Any, str | None]] = (regtest_payers or {}).get("organizer") or {}
+    if not isinstance(organizer_payers, dict):
+        raise ValueError('regtest_payers["organizer"] maps campaign slugs to (zecd, wallet)')
     if demo:
         network = "simulation"
     app = FastAPI(title="Adal", docs_url=None, redoc_url=None, openapi_url=None)
@@ -287,6 +292,10 @@ def create_app(
                 return last, ("node_down" if last else "node_down_empty")
             cache.put(c.slug, st)
             return st, None
+
+    def org_pay_for(c: Campaign) -> bool:
+        """Whether the organizer page offers a demo Pay button for this campaign."""
+        return demo or c.slug in organizer_payers
 
     def client_ip(request: Request) -> str:
         return request.client.host if request.client else "?"
@@ -475,7 +484,7 @@ def create_app(
         c = campaign_or_404(slug)
         st, err = load_state(c)
         return render(request, "organizer.html", c=c, st=st, err=err, result=None,
-                      new=request.query_params.get("new") == "1")
+                      new=request.query_params.get("new") == "1", org_pay=org_pay_for(c))
 
     @app.post("/c/{slug}/organizer", response_class=HTMLResponse)
     def organizer_build(
@@ -529,7 +538,8 @@ def create_app(
             result["error"] = t.f("org_err", e=exc)
         except BackendError as exc:
             result["error"] = t.f("err_backend", e=exc)
-        return render(request, "organizer.html", c=c, st=st, err=err, result=result, new=False)
+        return render(request, "organizer.html", c=c, st=st, err=err, result=result, new=False,
+                      org_pay=org_pay_for(c))
 
     # -- new campaign -------------------------------------------------------------
 
@@ -629,6 +639,9 @@ def create_app(
             if body.organizer and not organizer_allowed(request):
                 raise HTTPException(403, "organizer payments need the demo organizer key")
             try:
+                payer = organizer_payers.get(c.slug) if body.organizer else regtest_payers["donor"]
+                if payer is None:
+                    raise p.ProtocolError("this campaign has no demo organizer wallet")
                 req = p.parse_payment_uri(body.uri)
                 if body.organizer:
                     message = p.parse_memo(req.memo)
@@ -640,7 +653,7 @@ def create_app(
                     raise p.ProtocolError("donor payments must go to this campaign")
                 if (req.amount_zat or 0) > REGTEST_PAY_MAX_ZAT:
                     raise p.ProtocolError(f"demo payments are capped at {p.format_zec(REGTEST_PAY_MAX_ZAT)} ZEC")
-                zecd_payer, wallet = regtest_payers["organizer" if body.organizer else "donor"]
+                zecd_payer, wallet = payer
                 txid = zecd_payer.send(wallet, req.address, p.format_zec(req.amount_zat or 0), req.memo)
             except (p.ProtocolError, ValueError, KeyError) as exc:
                 raise HTTPException(400, str(exc)) from exc

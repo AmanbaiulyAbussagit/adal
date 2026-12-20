@@ -73,7 +73,9 @@ def cmd_serve(args) -> None:
                      _read_password(args.zecd_password, args.zecd_password_file))
         if donor.network() != "regtest":
             raise SystemExit("Donor wallet must also be on regtest")
-        payers = {"donor": (donor, args.regtest_donor_wallet), "organizer": (backend, args.regtest_organizer_wallet)}
+        # The organizer wallet spends for one campaign only: the one whose viewing key it holds.
+        payers = {"donor": (donor, args.regtest_donor_wallet),
+                  "organizer": {args.regtest_organizer_slug: (backend, args.regtest_organizer_wallet)}}
     app = create_app(
         backend, Store(args.db), rates=rates,
         min_birthday=args.min_birthday, birthday_window=args.birthday_window or None,
@@ -285,6 +287,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--regtest-donor-url", default="http://127.0.0.1:28242")
     s.add_argument("--regtest-donor-wallet", default="default")
     s.add_argument("--regtest-organizer-wallet", default="organizer")
+    s.add_argument("--regtest-organizer-slug", default="regtest",
+                   help="the campaign whose spending wallet is --regtest-organizer-wallet; only its organizer "
+                        "page gets demo Pay buttons (default: regtest)")
     s.add_argument("--regtest-organizer-token", default=os.environ.get("ADAL_ORGANIZER_TOKEN"),
                    help="demo organizer key: organizer buttons must send it (prefer the ADAL_ORGANIZER_TOKEN "
                         "environment variable). Without it, only direct loopback requests may pay as organizer")

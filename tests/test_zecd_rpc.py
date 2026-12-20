@@ -147,7 +147,7 @@ def test_regtest_pay_buttons_use_real_wallets_only_on_regtest(node):
     store.add(Campaign(slug="rt", title="Regtest", ufvk=UFVK, birthday=3_699_000, wallet=WALLET, address=address))
     rpc.add_organizer("organizer", WALLET)
     rpc.add_donor("donor", 1 * p.ZAT_PER_ZEC)
-    payers = {"donor": (z, "donor"), "organizer": (z, "organizer")}
+    payers = {"donor": (z, "donor"), "organizer": {"rt": (z, "organizer")}}
     with pytest.raises(ValueError):
         create_app(z, store, network="main", regtest_payers=payers)
     http = TestClient(create_app(z, store, cache_ttl=0, network="regtest", regtest_payers=payers,
@@ -180,7 +180,7 @@ def _organizer_pay_app(node, slug: str, **kwargs):
     chain.receive(WALLET, 50_000_000, None)  # the campaign wallet needs funds to pay organizer actions
     chain.mine()
     app = create_app(z, store, cache_ttl=0, network="regtest",
-                     regtest_payers={"donor": (z, "donor"), "organizer": (z, "organizer")}, **kwargs)
+                     regtest_payers={"donor": (z, "donor"), "organizer": {slug: (z, "organizer")}}, **kwargs)
     return app, address, donor_address
 
 
@@ -241,6 +241,54 @@ def test_organizer_token_needs_regtest_payers(node):
         create_app(z, Store(":memory:"), network="regtest", organizer_token=ORG_KEY)
 
 
+def test_regtest_organizer_wallet_pays_only_for_its_own_campaign(node):
+    chain, rpc, z = node
+    store = Store(":memory:")
+    address = z.onboard(WALLET, UFVK, 3_699_000)
+    other_ufvk = "uviewdemo1someoneelsescampaign"
+    other_wallet = f"c-{p.campaign_id(other_ufvk)}"
+    other_address = z.onboard(other_wallet, other_ufvk, 3_699_000)
+    store.add(Campaign(slug="regtest", title="Ours", ufvk=UFVK, birthday=3_699_000, wallet=WALLET, address=address))
+    store.add(Campaign(slug="other", title="A visitor's", ufvk=other_ufvk, birthday=3_699_000,
+                       wallet=other_wallet, address=other_address))
+    rpc.add_organizer("organizer", WALLET)  # the spending wallet of the "regtest" campaign only
+    rpc.add_donor("donor", 1 * p.ZAT_PER_ZEC)
+    chain.receive(WALLET, 50_000_000, None)
+    chain.mine()
+    app = create_app(z, store, cache_ttl=0, network="regtest", organizer_token=ORG_KEY,
+                     regtest_payers={"donor": (z, "donor"), "organizer": {"regtest": (z, "organizer")}})
+    http = TestClient(app, headers={"X-Adal-Organizer": ORG_KEY})
+    ours_before = len(http.get("/api/c/regtest/history").json())
+    others_before = len(http.get("/api/c/other/history").json())
+
+    other = http.post("/demo/pay/other", json={
+        "uri": p.payment_uri(other_address, 10_000, p.memo_news("not mine")), "organizer": True})
+    assert other.status_code == 400 and other.json()["detail"] == "this campaign has no demo organizer wallet"
+    ours = http.post("/demo/pay/regtest", json={
+        "uri": p.payment_uri(address, 10_000, p.memo_news("mine")), "organizer": True})
+    assert ours.status_code == 200 and len(ours.json()["txid"]) == 64
+    chain.mine()
+    # The payment came from the "regtest" campaign's own wallet; the other campaign saw nothing.
+    assert len(http.get("/api/c/regtest/history").json()) > ours_before
+    assert len(http.get("/api/c/other/history").json()) == others_before
+    # Donors can still pay any campaign.
+    pk = p.b64url_encode(bytes(range(32)))
+    req = http.post("/api/c/other/request", json={"type": "donation", "amount": "0.01", "pk": pk}).json()
+    assert http.post("/demo/pay/other", json={"uri": req["uri"], "organizer": False}).status_code == 200
+    # Only the campaign with a demo wallet shows the organizer Pay button and key field.
+    build = {"action": "news", "text": "hi"}
+    assert 'data-action="demo-org-pay"' in http.post("/c/regtest/organizer", data=build).text
+    page = http.post("/c/other/organizer", data=build).text
+    assert 'data-action="demo-org-pay"' not in page and "data-organizer-key" not in page
+
+
+def test_regtest_payers_need_organizer_wallets_by_slug(node):
+    _, _, z = node
+    with pytest.raises(ValueError):
+        create_app(z, Store(":memory:"), network="regtest",
+                   regtest_payers={"donor": (z, "donor"), "organizer": (z, "organizer")})
+
+
 def test_regtest_demo_payments_are_capped_and_rate_limited(node):
     chain, rpc, z = node
     store = Store(":memory:")
@@ -249,7 +297,7 @@ def test_regtest_demo_payments_are_capped_and_rate_limited(node):
     rpc.add_organizer("organizer", WALLET)
     rpc.add_donor("donor", 10 * p.ZAT_PER_ZEC)
     http = TestClient(create_app(z, store, cache_ttl=0, network="regtest",
-                                 regtest_payers={"donor": (z, "donor"), "organizer": (z, "organizer")}))
+                                 regtest_payers={"donor": (z, "donor"), "organizer": {"rt1": (z, "organizer")}}))
     big = p.payment_uri(address, 5 * p.ZAT_PER_ZEC, None)
     r = http.post("/demo/pay/rt1", json={"uri": big, "organizer": False})
     assert r.status_code == 400 and "capped" in r.json()["detail"]

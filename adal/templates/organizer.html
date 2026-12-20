@@ -25,7 +25,7 @@
         {% if result.self_send %}<p class="small muted">{{ t.self_send_note }}</p>{% endif %}
         <p class="small">{{ t.org_cli }}</p>
         {% if network == 'regtest' %}<pre><code>python -m adal pay --wallet organizer "{{ result.uri }}"</code></pre>{% endif %}
-        {% if pay_demo %}
+        {% if org_pay %}
         {% if organizer_key_field %}
         <label class="small">{{ t.org_demo_key }}<input type="password" data-organizer-key autocomplete="off" spellcheck="false"></label>
         <p class="small muted">{{ t.org_demo_key_d }}</p>
